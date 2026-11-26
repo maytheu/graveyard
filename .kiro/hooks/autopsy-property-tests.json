@@ -8,7 +8,7 @@
       "matcher": "src/lib/autopsy/",
       "action": {
         "type": "command",
-        "command": "cd \"c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard\"; pnpm vitest run tests/property/score.test.ts 2>&1"
+        "command": "powershell -Command \"Set-Location 'c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard'; pnpm vitest run tests/property/score.test.ts\""
       }
     }
   ]

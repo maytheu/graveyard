@@ -7,7 +7,7 @@
       "description": "Seed corpus packages into SQLite at session start so the demo is always ready",
       "action": {
         "type": "command",
-        "command": "cd \"c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard\"; pnpm seed 2>&1"
+        "command": "powershell -Command \"Set-Location 'c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard'; pnpm seed\""
       }
     }
   ]
