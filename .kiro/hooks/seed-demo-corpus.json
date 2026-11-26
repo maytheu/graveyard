@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Seed demo corpus",
+      "trigger": "UserPromptSubmit",
+      "description": "Manually triggered hook to seed the demo corpus into SQLite",
+      "action": {
+        "type": "command",
+        "command": "cd \"$WORKSPACE_DIR\" && pnpm seed 2>&1 | tail -20"
+      }
+    }
+  ]
+}

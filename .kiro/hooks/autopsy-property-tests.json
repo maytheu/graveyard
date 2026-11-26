@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Autopsy property tests on save",
+      "trigger": "PostFileSave",
+      "description": "Run property tests for the scoring core whenever autopsy files are saved",
+      "matcher": "src/lib/autopsy/",
+      "action": {
+        "type": "command",
+        "command": "cd \"$WORKSPACE_DIR\" && pnpm vitest run tests/property/score.test.ts 2>&1 | tail -20"
+      }
+    }
+  ]
+}

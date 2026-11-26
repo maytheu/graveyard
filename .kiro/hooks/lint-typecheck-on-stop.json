@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Lint and typecheck on agent stop",
+      "trigger": "Stop",
+      "description": "Run lint and typecheck when the agent stops to catch errors before the session ends",
+      "action": {
+        "type": "command",
+        "command": "cd \"$WORKSPACE_DIR\" && pnpm lint && pnpm typecheck 2>&1 | tail -30"
+      }
+    }
+  ]
+}

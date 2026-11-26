@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Golden tests on LLM prompt save",
+      "trigger": "PostFileSave",
+      "description": "Run golden tests when LLM prompt files are modified",
+      "matcher": "src/lib/llm/prompts/",
+      "action": {
+        "type": "command",
+        "command": "cd \"$WORKSPACE_DIR\" && pnpm vitest run tests/golden 2>&1 | tail -20"
+      }
+    }
+  ]
+}
