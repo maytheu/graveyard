@@ -7,7 +7,7 @@
       "description": "Run lint and typecheck when the agent stops to catch errors before the session ends",
       "action": {
         "type": "command",
-        "command": "cd \"$WORKSPACE_DIR\" && pnpm lint && pnpm typecheck 2>&1 | tail -30"
+        "command": "cd \"c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard\"; pnpm lint; pnpm typecheck 2>&1"
       }
     }
   ]
