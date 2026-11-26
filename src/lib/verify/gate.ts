@@ -59,11 +59,13 @@ export function runVerificationGate(input: GateInput): GateResult {
     apiCompatible &&
     input.originalTestsPassed !== false &&
     input.revisedTestsPassed !== false &&
-    input.rotAfter < input.rotBefore;
+    input.rotAfter < input.rotBefore &&
+    !anyBlocked; // REVIVED requires nothing blocked
 
   if (allMandatoryPass && appliedAndVerified.length > 0) {
     verdict = "REVIVED";
-  } else if (appliedAndVerified.length > 0 || anyBlocked) {
+  } else if (appliedAndVerified.length > 0) {
+    // PARTIAL requires at least one verified step AND something that didn't fully succeed
     verdict = "PARTIAL";
   } else {
     verdict = "BLOCKED";

@@ -22,6 +22,8 @@ export interface ScoreInput {
   hasTestScript: boolean;
   hasTestFiles: boolean;
   archived: boolean;
+  /** Injected reference time (ms since epoch). Defaults to Date.now() for production callers. */
+  nowMs?: number;
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ScoreInput {
  * rot = round( 40*S_age + 25*S_vuln + 15*S_deps + 10*S_tests + 10*S_repo )
  */
 export function computeDecayScore(input: ScoreInput): DecayScore {
-  const now = Date.now();
+  const now = input.nowMs ?? Date.now();
   const publishMs = new Date(input.meta.publishDate).getTime();
   const daysSincePublish = (now - publishMs) / (1000 * 60 * 60 * 24);
 

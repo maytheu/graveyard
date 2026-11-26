@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import { computeDecayScore } from "@/lib/autopsy/score";
 import type { PackageMetadata } from "@/lib/types";
 
+const NOW_MS = new Date("2026-11-25T00:00:00.000Z").getTime();
+
 const baseMeta: PackageMetadata = {
   name: "test-pkg",
   version: "1.0.0",
-  publishDate: new Date().toISOString(),
+  publishDate: new Date(NOW_MS).toISOString(), // published right now → age = 0
   weeklyDownloads: 1000,
   license: "MIT",
   deprecated: false,
@@ -14,9 +16,10 @@ const baseMeta: PackageMetadata = {
 };
 
 describe("computeDecayScore", () => {
-  it("fresh active package scores low (0)", () => {
+  it("fresh active package scores 0", () => {
     const { total } = computeDecayScore({
       meta: baseMeta,
+      nowMs: NOW_MS,
       advisories: [],
       deprecatedDepCount: 0,
       totalDepCount: 5,
@@ -30,11 +33,12 @@ describe("computeDecayScore", () => {
   it("5-year-old archived package with no tests scores high", () => {
     const oldMeta: PackageMetadata = {
       ...baseMeta,
-      publishDate: new Date(Date.now() - 5 * 365 * 86400000).toISOString(),
+      publishDate: new Date(NOW_MS - 5 * 365 * 86400000).toISOString(),
       repositoryUrl: undefined,
     };
     const { total } = computeDecayScore({
       meta: oldMeta,
+      nowMs: NOW_MS,
       advisories: [{ id: "OSV-1", severity: "critical", summary: "critical vuln" }],
       deprecatedDepCount: 3,
       totalDepCount: 5,
@@ -45,9 +49,41 @@ describe("computeDecayScore", () => {
     expect(total).toBeGreaterThan(80);
   });
 
+  it("test script present but no test files → S_tests = 0.6 (10 rot points)", () => {
+    // All other factors zero (fresh, no vulns, no deprecated deps, has repo)
+    const { total, breakdown } = computeDecayScore({
+      meta: baseMeta,
+      nowMs: NOW_MS,
+      advisories: [],
+      deprecatedDepCount: 0,
+      totalDepCount: 5,
+      hasTestScript: true,
+      hasTestFiles: false, // ← script exists but no files
+      archived: false,
+    });
+    expect(breakdown.tests).toBe(0.6);
+    // rot = 10 * 0.6 = 6
+    expect(total).toBe(6);
+  });
+
+  it("no test script at all → S_tests = 1.0 (10 rot points)", () => {
+    const { breakdown } = computeDecayScore({
+      meta: baseMeta,
+      nowMs: NOW_MS,
+      advisories: [],
+      deprecatedDepCount: 0,
+      totalDepCount: 5,
+      hasTestScript: false,
+      hasTestFiles: false,
+      archived: false,
+    });
+    expect(breakdown.tests).toBe(1.0);
+  });
+
   it("score breakdown includes all five factors", () => {
     const { breakdown } = computeDecayScore({
       meta: baseMeta,
+      nowMs: NOW_MS,
       advisories: [],
       deprecatedDepCount: 0,
       totalDepCount: 0,

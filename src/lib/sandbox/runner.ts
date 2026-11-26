@@ -124,12 +124,11 @@ export async function installDeps(jobId: string, stepId: string, cwd: string): P
 }
 
 /**
- * Run the test suite with the given command.
+ * Run the test suite (npm test).
  */
-export async function runTests(jobId: string, stepId: string, cwd: string, testCmd?: string): Promise<RunResult> {
+export async function runTests(jobId: string, stepId: string, cwd: string): Promise<RunResult> {
   const isWindows = process.platform === "win32";
   const npmCmd = isWindows ? "npm.cmd" : "npm";
-  const args = testCmd ? ["run", testCmd] : ["test"];
   return runInSandbox(jobId, stepId, 1, npmCmd, ["test", "--", "--passWithNoTests"], {
     cwd,
     timeoutMs: 120_000,

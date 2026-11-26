@@ -80,15 +80,17 @@ async function runPipeline(job: Job): Promise<void> {
     const { hasTestScript, hasTestFiles } = checkHasTests(packageDir);
 
     const publishMs = new Date(meta.publishDate).getTime();
-    const daysSincePublish = (Date.now() - publishMs) / (1000 * 60 * 60 * 24);
+    const nowMs = Date.now();
+    const daysSincePublish = (nowMs - publishMs) / (1000 * 60 * 60 * 24);
 
     const scoreInput = {
       meta,
+      nowMs,
       advisories: depScan.advisories,
       deprecatedDepCount: depScan.inventory.deprecated,
       totalDepCount: depScan.inventory.total,
       hasTestScript,
-      hasTestFiles: hasTestFiles || hasTestScript,
+      hasTestFiles, // pass as-is; score.ts uses both independently per the formula
       archived: Boolean(meta.archived),
     };
 
@@ -186,12 +188,8 @@ async function runPipeline(job: Job): Promise<void> {
     await emit("stage", { stage: "verifying" });
 
     const { symbols: apiSymbolsAfter, hash: apiHashAfter } = await extractApiSurface(packageDir);
-    const scoreAfterInput = {
-      ...scoreInput,
-      // Reload advisories after upgrades
-      advisories: depScan.advisories,
-    };
-    const scoreAfter = computeDecayScore(scoreAfterInput);
+    // scoreAfter uses the same snapshot — in a future cycle this will re-scan deps
+    const scoreAfter = computeDecayScore({ ...scoreInput, nowMs: Date.now() });
 
     const gateResult = runVerificationGate({
       stepsApplied: appliedSteps,

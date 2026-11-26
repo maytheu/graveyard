@@ -3,10 +3,13 @@ import fc from "fast-check";
 import { computeDecayScore, type ScoreInput } from "@/lib/autopsy/score";
 import type { PackageMetadata, Advisory } from "@/lib/types";
 
+// Frozen reference time — all tests use this, never Date.now()
+const NOW_MS = new Date("2026-11-25T00:00:00.000Z").getTime();
+
 const baselineMeta: PackageMetadata = {
   name: "test-pkg",
   version: "1.0.0",
-  publishDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
+  publishDate: new Date(NOW_MS - 365 * 24 * 60 * 60 * 1000).toISOString(),
   weeklyDownloads: 1000,
   license: "MIT",
   deprecated: false,
@@ -16,6 +19,7 @@ const baselineMeta: PackageMetadata = {
 function makeInput(overrides: Partial<ScoreInput> = {}): ScoreInput {
   return {
     meta: baselineMeta,
+    nowMs: NOW_MS,
     advisories: [],
     deprecatedDepCount: 0,
     totalDepCount: 5,
@@ -43,7 +47,7 @@ describe("P1 — Decay Score range", () => {
         (params) => {
           const meta: PackageMetadata = {
             ...baselineMeta,
-            publishDate: new Date(Date.now() - params.daysOld * 24 * 60 * 60 * 1000).toISOString(),
+            publishDate: new Date(NOW_MS - params.daysOld * 24 * 60 * 60 * 1000).toISOString(),
           };
           const advisories: Advisory[] = Array.from({ length: params.advisoryCount }, (_, i) => ({
             id: `OSV-${i}`,
@@ -80,13 +84,13 @@ describe("P2 — Decay Score is non-decreasing with age", () => {
           const younger = makeInput({
             meta: {
               ...baselineMeta,
-              publishDate: new Date(Date.now() - Math.min(days1, days2) * 86400000).toISOString(),
+              publishDate: new Date(NOW_MS - Math.min(days1, days2) * 86400000).toISOString(),
             },
           });
           const older = makeInput({
             meta: {
               ...baselineMeta,
-              publishDate: new Date(Date.now() - Math.max(days1, days2) * 86400000).toISOString(),
+              publishDate: new Date(NOW_MS - Math.max(days1, days2) * 86400000).toISOString(),
             },
           });
           const scoreYounger = computeDecayScore(younger).total;
@@ -98,9 +102,9 @@ describe("P2 — Decay Score is non-decreasing with age", () => {
   });
 });
 
-// P3: Decay Score is deterministic
+// P3: Decay Score is deterministic — same nowMs + same snapshot → same score
 describe("P3 — Decay Score is deterministic", () => {
-  it("same input produces same output twice", () => {
+  it("same nowMs and input produce same output", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 3000 }),
@@ -108,7 +112,7 @@ describe("P3 — Decay Score is deterministic", () => {
           const input = makeInput({
             meta: {
               ...baselineMeta,
-              publishDate: new Date(Date.now() - daysOld * 86400000).toISOString(),
+              publishDate: new Date(NOW_MS - daysOld * 86400000).toISOString(),
             },
           });
           const score1 = computeDecayScore(input);
@@ -118,5 +122,14 @@ describe("P3 — Decay Score is deterministic", () => {
         },
       ),
     );
+  });
+
+  it("different nowMs with same snapshot produces different age scores", () => {
+    // publishDate is 730 days before NOW_MS
+    const publishDate = new Date(NOW_MS - 730 * 86400000).toISOString();
+    const inputNow = makeInput({ meta: { ...baselineMeta, publishDate }, nowMs: NOW_MS });
+    // 365 days earlier means only 365 days old → lower score
+    const inputEarlier = makeInput({ meta: { ...baselineMeta, publishDate }, nowMs: NOW_MS - 365 * 86400000 });
+    expect(computeDecayScore(inputNow).total).toBeGreaterThan(computeDecayScore(inputEarlier).total);
   });
 });
