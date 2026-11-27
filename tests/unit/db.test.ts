@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { createJob, getJob } from "@/lib/db/repository";
+import { createJob, getJob, listCemeteryJobs } from "@/lib/db/repository";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { db } from "@/lib/db/client";
 import path from "path";
@@ -29,5 +29,22 @@ describe("DB repository", () => {
     const job = await createJob("isarray", "0.0.1", "yarn");
     expect(job.packageManager).toBe("yarn");
     expect((await getJob(job.id))?.packageManager).toBe("yarn");
+  });
+
+  it("lists one grave per package version, keeping the latest run", async () => {
+    const first = await createJob("dup-pkg", "1.0.0");
+    const retry = await createJob("dup-pkg", "1.0.0");
+    const otherVersion = await createJob("dup-pkg", "1.1.0");
+    const otherPackage = await createJob("solo-pkg", "2.0.0");
+
+    const ids = (await listCemeteryJobs(50)).map((j) => j.id);
+
+    expect(ids).toContain(retry.id);
+    expect(ids).not.toContain(first.id);
+    expect(ids).toContain(otherVersion.id);
+    expect(ids).toContain(otherPackage.id);
+
+    // every run still exists by id, only the listing collapses
+    expect(await getJob(first.id)).not.toBeNull();
   });
 });

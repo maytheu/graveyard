@@ -4,7 +4,7 @@ import {
   countJobsCreatedSince,
   createJob,
   findJobByPackageVersion,
-  listJobs,
+  listCemeteryJobs,
 } from "@/lib/db/repository";
 import { resolveVersion } from "@/lib/registry/npm";
 import { GraveyardError } from "@/lib/types";
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(_req: NextRequest) {
   try {
-    const jobs = await listJobs(50);
+    const jobs = await listCemeteryJobs(50);
     return NextResponse.json({ jobs });
   } catch (err) {
     console.error("GET /api/jobs error:", err);

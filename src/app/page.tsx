@@ -1,4 +1,4 @@
-import { listJobs } from "@/lib/db/repository";
+import { listCemeteryJobs } from "@/lib/db/repository";
 import { GraveStone } from "@/components/grave-stone";
 import { SubmitForm } from "@/components/submit-form";
 import type { Job } from "@/lib/types";
@@ -17,7 +17,7 @@ export default async function CemeteryPage({
 
   let jobs: Job[] = [];
   try {
-    jobs = await listJobs(50);
+    jobs = await listCemeteryJobs(50);
   } catch {
     // DB may not be initialized yet
   }

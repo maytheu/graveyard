@@ -70,6 +70,31 @@ export async function listJobs(limit = 50): Promise<Job[]> {
   return rows.map(rowToJob);
 }
 
+/**
+ * Cemetery listing: one grave per package version. Retries keep their own rows
+ * (permalink, API, artifacts) but must not stack duplicate cards, and the most
+ * recent run is the one the list speaks for. Same-second runs are ordered by
+ * insertion so a retry always supersedes the attempt before it.
+ */
+export async function listCemeteryJobs(limit = 50): Promise<Job[]> {
+  const rows = await db
+    .select()
+    .from(jobs)
+    .where(
+      sql`${jobs.id} IN (
+        SELECT id FROM (
+          SELECT id, ROW_NUMBER() OVER (
+            PARTITION BY ${jobs.pkg}, ${jobs.version} ORDER BY ${jobs.createdAt} DESC, rowid DESC
+          ) AS rn
+          FROM ${jobs}
+        ) WHERE rn = 1
+      )`,
+    )
+    .orderBy(desc(jobs.createdAt), sql`rowid DESC`)
+    .limit(limit);
+  return rows.map(rowToJob);
+}
+
 export async function updateJobStatus(
   id: string,
   status: JobStatus,

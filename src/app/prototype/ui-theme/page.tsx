@@ -7,7 +7,7 @@
 // the same token layer hold up when flipped to its opposite mode on a phone?"
 
 import { Suspense } from "react";
-import { listJobs } from "@/lib/db/repository";
+import { listCemeteryJobs } from "@/lib/db/repository";
 import type { Job } from "@/lib/types";
 import { VariantA } from "./variant-a";
 import { VariantB } from "./variant-b";
@@ -31,7 +31,7 @@ export default async function UIThemePrototype({
 
   let jobs: Job[] = [];
   try {
-    jobs = await listJobs(50);
+    jobs = await listCemeteryJobs(50);
   } catch {}
 
   return (
