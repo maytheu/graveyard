@@ -1,41 +1,44 @@
-app = "graveyard-maytheu"
-primary_region = "iad"
+# fly.toml app configuration file generated for graveyard on 2026-11-27T13:42:45Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'graveyard'
+primary_region = 'iad'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
-  DATABASE_URL = "file:/data/graveyard.db"
-  DATABASE_DIR = "/data"
-  HOSTNAME = "0.0.0.0"
-  PORT = "3000"
-  LLM_PROVIDER = "none"
-  NEXT_TELEMETRY_DISABLED = "1"
-
-# SQLite lives on /data, per-job workspaces and artifacts on /app/work.
-# Both must be volumes; the machine filesystem is replaced on every deploy.
-[[mounts]]
-  source = "graveyard_data"
-  destination = "/data"
+  DATABASE_DIR = '/data'
+  DATABASE_URL = 'file:/data/graveyard.db'
+  HOSTNAME = '0.0.0.0'
+  LLM_PROVIDER = 'none'
+  NEXT_TELEMETRY_DISABLED = '1'
+  PORT = '3000'
 
 [[mounts]]
-  source = "graveyard_work"
-  destination = "/app/work"
+  source = 'graveyard_data'
+  destination = '/data'
+
+[[mounts]]
+  source = 'graveyard_work'
+  destination = '/app/work'
 
 [http_service]
-  internal_port = 3000
+  internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
   [[http_service.checks]]
-    interval = "30s"
-    timeout = "10s"
-    grace_period = "90s"
-    method = "GET"
-    path = "/api/health"
+    interval = '30s'
+    timeout = '10s'
+    grace_period = '1m30s'
+    method = 'GET'
+    path = '/api/health'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "1gb"
+  size = 'shared-cpu-1x'
+  memory = '1gb'
