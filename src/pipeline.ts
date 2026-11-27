@@ -23,6 +23,7 @@ import { determineCause } from "./lib/autopsy/cause";
 import { extractApiSurface } from "./lib/autopsy/apiSurface";
 import { scanDependencies, checkHasTests, countTestFiles } from "./lib/autopsy/deps";
 import { generateSteps } from "./lib/plan/rules";
+import { settleFixTarget } from "./lib/plan/target";
 import { buildPlan } from "./lib/plan/order";
 import { generateRationale } from "./lib/llm/adapter";
 import { runVerificationGate } from "./lib/verify/gate";
@@ -141,6 +142,26 @@ export async function runPipeline(job: Job): Promise<void> {
     await emit("stage", { stage: "planning" });
 
     const rawSteps = generateSteps({ meta, autopsy });
+
+    // The rule picks the smallest fix per advisory against the *old* version;
+    // advisories published since then can still be flagged at that target, so
+    // re-check it and settle on a version that is actually clean before the
+    // rationale claims it is.
+    for (const step of rawSteps) {
+      if (step.type !== "vuln-fix" || step.advisory) continue;
+      if (!step.targetPackage || !step.targetVersion) continue;
+      try {
+        const settled = await settleFixTarget(
+          step.targetPackage,
+          step.targetVersion,
+          step.evidence.length,
+        );
+        step.targetVersion = settled.targetVersion;
+        step.rationale = settled.rationale;
+      } catch {
+        // OSV unreachable: keep the rule's target and rationale
+      }
+    }
 
     const enrichedSteps: PlanStep[] = [];
     for (const step of rawSteps) {

@@ -68,7 +68,7 @@ export function generateSteps(input: RulesInput): PlanStep[] {
     if (isSelf) {
       rationale = `This published release carries ${advisories.length} advisory(ies). A dependency bump cannot fix them; a maintainer patch is required.`;
     } else if (fixable) {
-      rationale = `Upgrade ${packageName} to ${fixedVersion}, the first version that resolves ${advisories.length} advisory(ies).`;
+      rationale = `Upgrade ${packageName} to ${fixedVersion}, the first version that clears these ${advisories.length} advisory(ies).`;
     } else {
       rationale = `${packageName || "A dependency"} has ${advisories.length} advisory(ies) with no published fix. Not applied automatically.`;
     }
