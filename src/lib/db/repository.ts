@@ -1,4 +1,4 @@
-import { eq, desc, and, isNull, lt } from "drizzle-orm";
+import { eq, desc, and, isNull, lt, gte, sql } from "drizzle-orm";
 import { db } from "./client";
 import { jobs, snapshots, autopsies, plans, runs, artifacts, events } from "./schema";
 import type { Job, JobStatus, JobStage, Verdict } from "../types";
@@ -39,6 +39,14 @@ export async function findJobByPackageVersion(
     .from(jobs)
     .where(and(eq(jobs.pkg, pkg), eq(jobs.version, version)));
   return rows[0] ? rowToJob(rows[0]) : null;
+}
+
+export async function countJobsCreatedSince(sinceEpochSeconds: number): Promise<number> {
+  const rows = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(jobs)
+    .where(gte(jobs.createdAt, sinceEpochSeconds));
+  return Number(rows[0]?.n ?? 0);
 }
 
 export async function listJobs(limit = 50): Promise<Job[]> {

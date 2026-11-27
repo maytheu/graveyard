@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createJob, findJobByPackageVersion, listJobs } from "@/lib/db/repository";
+import {
+  countJobsCreatedSince,
+  createJob,
+  findJobByPackageVersion,
+  listJobs,
+} from "@/lib/db/repository";
 import { resolveVersion } from "@/lib/registry/npm";
 import { GraveyardError } from "@/lib/types";
 
@@ -45,6 +50,14 @@ export async function POST(req: NextRequest) {
       if (existing && (existing.status === "done" || existing.status === "running")) {
         return NextResponse.json({ jobId: existing.id, existing: true });
       }
+    }
+
+    const recent = await countJobsCreatedSince(Math.floor(Date.now() / 1000) - 3600);
+    if (recent >= maxJobsPerHour) {
+      return NextResponse.json(
+        { error: "Rate limit reached. Try again later." },
+        { status: 429 },
+      );
     }
 
     const job = await createJob(name, resolvedVersion);
