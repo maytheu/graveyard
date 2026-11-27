@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
+    "test:all": "vitest run && playwright test",
     "seed": "tsx scripts/seed.ts",
     "db:migrate": "tsx src/lib/db/migrate.ts"
   },
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.15.32",
     "@types/pacote": "^11.1.8",

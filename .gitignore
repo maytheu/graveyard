@@ -50,3 +50,7 @@ next-env.d.ts
 
 # local run logs
 *.log
+
+# playwright artifacts
+test-results/
+playwright-report/
