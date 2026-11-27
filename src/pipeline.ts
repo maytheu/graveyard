@@ -239,8 +239,12 @@ export async function runPipeline(job: Job): Promise<void> {
       }
     }
 
-    // Generated tests
-    const testGenStep = plan.steps.find((s) => s.type === "test-gen" && !s.advisory);
+    // Generated tests. A suite that fails here (live API keys, network) cannot
+    // verify the fork, so the generated API suite stands in for it rather than
+    // leaving the bump unverified.
+    const testGenStep =
+      plan.steps.find((s) => s.type === "test-gen" && !s.advisory) ??
+      (baselineTestPassed === false && baselineInstall.ok ? fallbackTestGenStep() : undefined);
     let generatedCount = 0;
     let generatedPassed: boolean | null = null;
 
@@ -271,9 +275,11 @@ export async function runPipeline(job: Job): Promise<void> {
     }
 
     // Persist final step statuses so the UI and API show what actually ran.
-    plan.steps = plan.steps.map(
-      (step) => appliedSteps.find((done) => done.id === step.id) ?? step,
-    );
+    const appliedById = new Map(appliedSteps.map((step) => [step.id, step]));
+    plan.steps = [
+      ...plan.steps.map((step) => appliedById.get(step.id) ?? step),
+      ...appliedSteps.filter((done) => !plan.steps.some((step) => step.id === done.id)),
+    ];
     await savePlan(jobId, JSON.stringify(plan), allowHighRisk);
 
     // ── 5. VERIFY ──────────────────────────────────────────────────────────────
@@ -313,6 +319,7 @@ export async function runPipeline(job: Job): Promise<void> {
       apiHashAfter,
       originalTestsPassed: baselineTestPassed,
       revisedTestsPassed: revisedTestPassed,
+      generatedSuitePassed: generatedPassed === true,
       rotBefore: score.total,
       rotAfter: scoreAfter.total,
       permitBreakingChanges: false,
@@ -356,6 +363,28 @@ export async function runPipeline(job: Job): Promise<void> {
     await appendEvent(jobId, "error", { code, message }).catch(() => {});
     console.error(`[worker] Job ${jobId} failed:`, err);
   }
+}
+
+/**
+ * Synthesized when the package's own suite fails before revival: verification
+ * then rests on the generated API suite, and the plan must say so.
+ */
+function fallbackTestGenStep(): PlanStep {
+  return {
+    id: "test-gen",
+    type: "test-gen",
+    risk: "low",
+    evidence: [
+      {
+        kind: "test",
+        note: "The package's own test suite does not pass in the sandbox (pre-existing failure)",
+      },
+    ],
+    rationale:
+      "The package's own suite cannot pass here; a generated API suite verifies the fork instead.",
+    advisory: false,
+    status: "pending",
+  };
 }
 
 /**

@@ -9,6 +9,8 @@ export interface GateInput {
   apiHashAfter: string;
   originalTestsPassed: boolean | null;
   revisedTestsPassed: boolean | null;
+  /** The generated API suite passed on the fork; it can stand in for a broken own suite. */
+  generatedSuitePassed?: boolean;
   rotBefore: number;
   rotAfter: number;
   permitBreakingChanges: boolean;
@@ -38,8 +40,19 @@ export function runVerificationGate(input: GateInput): GateResult {
     reasons.push(`API breaking: ${removed.length} export(s) removed: ${removed.map((s) => s.name).join(", ")}`);
   }
 
-  if (input.originalTestsPassed === false) {
+  // A suite that was already red before revival is not damage we caused. If the
+  // generated API suite passes on the fork, that is the verification evidence.
+  const suiteRescuedByGenerated =
+    input.originalTestsPassed === false && input.generatedSuitePassed === true;
+
+  if (input.originalTestsPassed === false && !suiteRescuedByGenerated) {
     reasons.push("The package's own test suite does not pass (failed before revival too)");
+  }
+
+  if (suiteRescuedByGenerated) {
+    reasons.push(
+      "The package's own test suite failed before revival; the generated API suite passes on the fork",
+    );
   }
 
   if (input.revisedTestsPassed === false) {
@@ -57,7 +70,7 @@ export function runVerificationGate(input: GateInput): GateResult {
 
   const allMandatoryPass =
     apiCompatible &&
-    input.originalTestsPassed !== false &&
+    (input.originalTestsPassed !== false || suiteRescuedByGenerated) &&
     input.revisedTestsPassed !== false &&
     input.rotAfter < input.rotBefore &&
     !anyBlocked; // REVIVED requires nothing blocked

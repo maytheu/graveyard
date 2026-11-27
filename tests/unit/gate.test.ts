@@ -82,4 +82,44 @@ describe("runVerificationGate — verdict table", () => {
     });
     expect(verdict).toBe("PARTIAL");
   });
+
+  it("PARTIAL: own suite failed before revival and no generated suite rescued it", () => {
+    const { verdict, reasons } = runVerificationGate({
+      ...baseInput,
+      stepsApplied: [makeStep("applied")],
+      originalTestsPassed: false,
+      revisedTestsPassed: false,
+    });
+    expect(verdict).toBe("PARTIAL");
+    expect(reasons).toContain("The package's own test suite does not pass (failed before revival too)");
+  });
+
+  it("REVIVED: own suite failed before revival but the generated suite passes on the fork", () => {
+    const { verdict, reasons } = runVerificationGate({
+      ...baseInput,
+      stepsApplied: [makeStep("applied")],
+      originalTestsPassed: false,
+      revisedTestsPassed: true,
+      generatedSuitePassed: true,
+    });
+    expect(verdict).toBe("REVIVED");
+    expect(reasons).not.toContain(
+      "The package's own test suite does not pass (failed before revival too)",
+    );
+  });
+
+  it("PARTIAL: generated suite passed but revision also broke the API", () => {
+    const { verdict } = runVerificationGate({
+      ...baseInput,
+      stepsApplied: [makeStep("applied")],
+      originalTestsPassed: false,
+      revisedTestsPassed: true,
+      generatedSuitePassed: true,
+      apiSymbolsBefore: [{ name: "foo", kind: "FunctionDeclaration", signature: "function foo()" }],
+      apiSymbolsAfter: [],
+      apiHashBefore: "aaa",
+      apiHashAfter: "bbb",
+    });
+    expect(verdict).toBe("PARTIAL");
+  });
 });
