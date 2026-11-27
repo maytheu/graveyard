@@ -3,7 +3,7 @@ import path from "path";
 import fs from "fs";
 import { createHash } from "crypto";
 
-export type LLMProvider = "bedrock" | "openai" | "mock" | "none";
+export type LLMProvider = "openai" | "mock" | "none";
 
 export interface LLMRequest {
   prompt: string;

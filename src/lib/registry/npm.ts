@@ -96,6 +96,39 @@ async function fetchWeeklyDownloads(name: string): Promise<number> {
   }
 }
 
+/**
+ * Best-effort deprecation map for direct dependencies.
+ * Deprecation is recorded on the version range, not the package, so this
+ * checks the latest published version and is documented as a heuristic.
+ */
+export async function fetchDeprecationMap(
+  names: string[],
+): Promise<Record<string, { deprecated?: string }>> {
+  const out: Record<string, { deprecated?: string }> = {};
+  await Promise.all(
+    names.slice(0, 25).map(async (name) => {
+      try {
+        const res = await fetch(`${NPM_REGISTRY}/${encodeURIComponent(name)}`, {
+          headers: { Accept: "application/vnd.npm.install-v1+json" },
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as {
+          "dist-tags"?: Record<string, string>;
+          versions?: Record<string, { deprecated?: string }>;
+        };
+        const latest = body["dist-tags"]?.latest;
+        if (!latest) return;
+        const deprecated = body.versions?.[latest]?.deprecated;
+        if (deprecated) out[name] = { deprecated };
+      } catch {
+        // registry hiccup is not fatal
+      }
+    }),
+  );
+  return out;
+}
+
 export async function extractMetadata(
   name: string,
   version: string,

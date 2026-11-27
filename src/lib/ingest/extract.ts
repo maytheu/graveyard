@@ -24,15 +24,15 @@ export async function extractPackage(
   await fs.mkdir(workDir, { recursive: true });
 
   if (demoMode) {
-    // In demo mode try to load from corpus
+    // In demo mode copy the cached package instead of hitting the registry
     const corpusDir = path.join(process.cwd(), "corpus", `${name}@${version}`);
     try {
-      await fs.access(corpusDir);
-      // Symlink or copy corpus dir
-      const files = await countBytes(corpusDir);
-      return { dir: workDir, unpackedBytes: files };
+      await fs.access(path.join(corpusDir, "package.json"));
+      await fs.cp(corpusDir, workDir, { recursive: true });
+      const unpackedBytes = await countBytes(workDir);
+      return { dir: workDir, unpackedBytes };
     } catch {
-      // Fall through to network
+      // No cached copy — fall through to the registry
     }
   }
 

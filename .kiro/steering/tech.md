@@ -38,10 +38,10 @@ pnpm e2e            # playwright, runs with DEMO_MODE=1
 
 ## Testing
 
-- Unit tests next to behaviour, property tests in `tests/property`, prompt regressions in `tests/golden`.
+- Unit tests next to behaviour, property tests in `tests/property`.
 - New pure function with a non-trivial contract gets a property, not just examples.
 - Anything touching the sandbox gets an integration test that proves it fails closed.
 
 ## Environment
 
-`DATABASE_URL`, `LLM_PROVIDER=bedrock|openai|mock|none`, `BEDROCK_MODEL_ID`, `SANDBOX_MODE=container|subprocess`, `DEMO_MODE`, `MAX_JOBS_PER_HOUR`, `TOKEN_BUDGET_PER_JOB`, `WALL_CLOCK_MS`. No secret ever reaches a log or a sandbox process.
+`DATABASE_URL`, `LLM_PROVIDER=openai|mock|none`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, `DEMO_MODE`, `MAX_JOBS_PER_HOUR`, `TOKEN_BUDGET_PER_JOB`, `WALL_CLOCK_MS`. No secret ever reaches a log or a sandbox process.

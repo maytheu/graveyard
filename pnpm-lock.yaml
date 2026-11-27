@@ -45,9 +45,6 @@ importers:
       '@eslint/eslintrc':
         specifier: ^3.3.7
         version: 3.3.7
-      '@playwright/test':
-        specifier: ^1.52.0
-        version: 1.65.1
       '@tailwindcss/turbopack':
         specifier: ^4.3.5
         version: 4.3.5
@@ -4291,6 +4288,7 @@ snapshots:
   '@playwright/test@1.65.1':
     dependencies:
       playwright: 1.65.1
+    optional: true
 
   '@rollup/rollup-android-arm-eabi@4.68.8':
     optional: true
@@ -6474,11 +6472,13 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  playwright-core@1.65.1: {}
+  playwright-core@1.65.1:
+    optional: true
 
   playwright@1.65.1:
     dependencies:
       playwright-core: 1.65.1
+    optional: true
 
   possible-typed-array-names@1.1.0: {}
 

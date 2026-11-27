@@ -39,11 +39,11 @@ export function runVerificationGate(input: GateInput): GateResult {
   }
 
   if (input.originalTestsPassed === false) {
-    reasons.push("Original test suite failed after revival");
+    reasons.push("The package's own test suite does not pass (failed before revival too)");
   }
 
   if (input.revisedTestsPassed === false) {
-    reasons.push("Revised test suite failed");
+    reasons.push("Tests failed after the planned changes");
   }
 
   if (input.rotAfter >= input.rotBefore && input.rotBefore > 0) {

@@ -63,6 +63,10 @@ export interface Advisory {
   summary: string;
   url?: string;
   type?: string;
+  /** Dependency the advisory applies to; set when found via dependency scan. */
+  package?: string;
+  /** Lowest version that resolves the advisory, when OSV reports one. */
+  fixedVersion?: string;
 }
 
 export interface DependencyInventory {

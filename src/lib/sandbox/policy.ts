@@ -1,10 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-export type SandboxMode = "subprocess" | "container";
-
 export interface SandboxPolicy {
-  mode: SandboxMode;
   jobWorkspace: string;
   disallowedPatterns: RegExp[];
   maxWallClockMs: number;
@@ -17,13 +14,8 @@ const DANGEROUS_PATTERNS = [
   /binding\.gyp/,
 ];
 
-export function getSandboxMode(): SandboxMode {
-  return (process.env.SANDBOX_MODE as SandboxMode) ?? "subprocess";
-}
-
 export function buildPolicy(jobId: string): SandboxPolicy {
   return {
-    mode: getSandboxMode(),
     jobWorkspace: path.join(process.cwd(), "work", jobId),
     disallowedPatterns: DANGEROUS_PATTERNS,
     maxWallClockMs: parseInt(process.env.WALL_CLOCK_MS ?? "480000", 10),

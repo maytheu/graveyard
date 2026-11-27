@@ -2,12 +2,12 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "Seed demo corpus",
-      "trigger": "SessionStart",
-      "description": "Seed corpus packages into SQLite at session start so the demo is always ready",
+      "name": "Run demo pipeline",
+      "trigger": "Manual",
+      "description": "Seed the database by running the real pipeline on four small packages (needs network, takes a few minutes)",
       "action": {
         "type": "command",
-        "command": "powershell -Command \"Set-Location 'c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard'; pnpm seed\""
+        "command": "pnpm seed"
       }
     }
   ]

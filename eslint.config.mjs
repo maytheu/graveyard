@@ -13,7 +13,16 @@ const compat = new FlatCompat({
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals"),
   {
-    ignores: [".next/**", "out/**", "build/**", "node_modules/**"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "build/**",
+      "node_modules/**",
+      // Generated job workspaces and the SQLite/artifact directory are scratch,
+      // not source. Linting them races with the worker creating/removing files.
+      "work/**",
+      "data/**",
+    ],
   },
 ];
 

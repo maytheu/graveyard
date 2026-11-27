@@ -1,0 +1,12 @@
+node_modules
+.next
+work
+data
+*.log
+.git
+.github
+tests
+docs
+coverage
+Dockerfile
+.dockerignore

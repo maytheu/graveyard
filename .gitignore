@@ -47,3 +47,6 @@ next-env.d.ts
 
 # IMPORTANT: .kiro MUST NOT be ignored — Kiroween 2026 requirement
 # Never add .kiro or .kiro/** here
+
+# local run logs
+*.log

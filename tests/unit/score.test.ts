@@ -49,7 +49,7 @@ describe("computeDecayScore", () => {
     expect(total).toBeGreaterThan(80);
   });
 
-  it("test script present but no test files → S_tests = 0.6 (10 rot points)", () => {
+  it("test files present but no test script → S_tests = 0.4 (4 rot points)", () => {
     // All other factors zero (fresh, no vulns, no deprecated deps, has repo)
     const { total, breakdown } = computeDecayScore({
       meta: baseMeta,
@@ -57,13 +57,51 @@ describe("computeDecayScore", () => {
       advisories: [],
       deprecatedDepCount: 0,
       totalDepCount: 5,
-      hasTestScript: true,
-      hasTestFiles: false, // ← script exists but no files
+      hasTestScript: false,
+      hasTestFiles: true,
       archived: false,
     });
-    expect(breakdown.tests).toBe(0.6);
-    // rot = 10 * 0.6 = 6
-    expect(total).toBe(6);
+    expect(breakdown.tests).toBe(0.4);
+    // rot = 10 * 0.4 = 4
+    expect(total).toBe(4);
+  });
+
+  it("test script present but no test files → S_tests = 1.0", () => {
+    const { breakdown } = computeDecayScore({
+      meta: baseMeta,
+      nowMs: NOW_MS,
+      advisories: [],
+      deprecatedDepCount: 0,
+      totalDepCount: 5,
+      hasTestScript: true,
+      hasTestFiles: false,
+      archived: false,
+    });
+    expect(breakdown.tests).toBe(1.0);
+  });
+
+  it("adding a suite to a package with no test script lowers the score", () => {
+    const before = computeDecayScore({
+      meta: baseMeta,
+      nowMs: NOW_MS,
+      advisories: [],
+      deprecatedDepCount: 0,
+      totalDepCount: 0,
+      hasTestScript: false,
+      hasTestFiles: true,
+      archived: false,
+    });
+    const after = computeDecayScore({
+      meta: baseMeta,
+      nowMs: NOW_MS,
+      advisories: [],
+      deprecatedDepCount: 0,
+      totalDepCount: 0,
+      hasTestScript: true,
+      hasTestFiles: true,
+      archived: false,
+    });
+    expect(after.total).toBeLessThan(before.total);
   });
 
   it("no test script at all → S_tests = 1.0 (10 rot points)", () => {

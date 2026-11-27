@@ -1,70 +1,91 @@
 # Kiro Usage — Graveyard
 
-This document records how Kiro was used to build Graveyard for Kiroween 2026.
+How Kiro was used to build Graveyard for Kiroween 2026. Everything listed here
+exists in the repository; nothing is aspirational.
 
 ## Spec-driven development
 
-The entire project was built using Kiro's spec-driven workflow. The spec lives at `.kiro/specs/graveyard/` (or in the root `.md` files):
+The build started from a written spec, before implementation:
 
-- `requirements.md` — 8 requirement groups (R1–R8) with acceptance criteria
-- `design.md` — Architecture, data model, pipeline, scoring formula, correctness properties
-- `tasks.md` — 35 implementation tasks across 8 phases, each with a Definition of Done
-- `structure.md` — Source layout and dependency direction rules
+- `.kiro/specs/graveyard/requirements.md` — 8 requirement groups (R1–R8) with
+  acceptance criteria, including the verdict semantics and the "evidence or
+  nothing" changelog rule
+- `.kiro/specs/graveyard/design.md` — architecture, data model, pipeline stages,
+  the decay formula, and correctness properties P1–P9
+- `.kiro/specs/graveyard/tasks.md` — phased task list (0–7) with a definition of
+  done per task and an explicit cut list
 
-The spec defined correctness properties P1–P9 before a single line of implementation was written. This meant tests could be written from the spec, not retrofitted from code.
+The correctness properties were written before the code, which is why the
+property tests assert the spec's invariants rather than the implementation's
+current behaviour.
 
-## Steering files
+## Steering
 
-Steering docs carry invariants that apply on every turn:
+Steering docs in `.kiro/steering/` carried the invariants into every generation
+turn:
 
-- `product.md` — Voice, principles, non-goals (always included)
-- `tech.md` — Stack, commands, naming conventions, type invariants (always included)
-- `structure.md` — Directory layout, dependency direction, files that must stay small (always included)
-- `kiroween-rules.md` — Submission requirements, non-negotiables (always included)
-
-The steering meant every code generation turn respected constraints like "no untrusted code outside `lib/sandbox`" and "every evidence ref before persisting a changelog entry" without re-stating them.
+- `product.md` — voice, principles, non-goals ("no invented licenses", "honest
+  PARTIAL")
+- `tech.md` — stack, commands, type invariants (zod at boundaries, no `any`)
+- `structure.md` — dependency direction between `lib/*` modules and the pipeline
+- `kiroween-rules.md` — submission requirements, `.kiro/` must be committed
 
 ## Hooks
 
-Five hooks defined in `.kiro/hooks/`:
+Three hooks in `.kiro/hooks/`:
 
-1. **On save of `src/lib/autopsy/**`** → runs `pnpm vitest run tests/property/score` immediately, catching regressions to the deterministic scoring core.
-2. **On save of `src/lib/llm/prompts/**`** → runs golden tests to catch prompt regressions.
-3. **On agent stop** → runs `pnpm lint && pnpm typecheck` so type errors surface before the session ends.
-4. **Manual: "Seed demo corpus"** → runs `pnpm seed` to reload corpus packages.
-5. **On save of spec files** → asks the agent to re-check task traceability.
+1. `autopsy-property-tests.json` — on save under `src/lib/autopsy/`, run the
+   scoring and API-surface property tests
+2. `lint-typecheck-on-stop.json` — on agent stop, run `pnpm lint` and
+   `pnpm typecheck`
+3. `seed-demo-corpus.json` — manual hook that runs `pnpm seed` (the real
+   pipeline on four small packages)
 
 ## Property-based testing (fast-check)
 
-Nine properties cover the invariants from `design.md`:
+Nine properties (`tests/property/`) plus unit tests, all run by `pnpm test`:
 
-- **P1–P3** in `tests/property/score.test.ts`: Decay Score range, monotonicity, determinism
-- **P4** in `tests/property/plan.test.ts`: Plan ordering is total and stable
-- **P7** in `tests/property/plan.test.ts`: Every plan step has evidence
-- **P9** in `tests/property/sandbox.test.ts`: Redacted logs never leak secrets
+| Property | File | Asserts |
+|---|---|---|
+| P1 | `score.test.ts` | Decay Score stays within 0–100 |
+| P2 | `score.test.ts` | Decay Score is non-decreasing with package age |
+| P3 | `score.test.ts` | Decay Score is deterministic for a fixed input |
+| P4 | `plan.test.ts` | Plan ordering is total and stable |
+| P5 | `plan-idempotent.test.ts` | Same autopsy yields the same plan, regardless of advisory order |
+| P6 | `api-surface.test.ts` | API diff reports a change iff the symbol set changes |
+| P7 | `plan.test.ts` | Every plan step carries evidence |
+| P8 | `plan-idempotent.test.ts`, `unit/osv.test.ts` | A proposed fix is always above the installed version; the plan targets the highest fix at non-high risk |
+| P9 | `sandbox.test.ts` | Redacted logs never leak registered secrets |
 
-Properties run in CI and are hooked to file saves in the autopsy module.
+## What Kiro did, and what was hardened
 
-## Custom agents
+Kiro CLI generated the project from the spec: schema, registry clients, scoring,
+plan rules, sandbox runner, worker, API routes, and the UI. That first pass
+passed its tests, but a review of the pipeline found steps that reported success
+without touching files, invented license/repository values, and recomputed the
+"after" score from the same snapshot.
 
-A `context-gatherer` sub-agent was used to map the dependency graph between `lib/autopsy`, `lib/plan`, `lib/sandbox`, and `lib/verify` before implementing the pipeline, ensuring the dependency direction rule (autopsy → db, never app → autopsy) was respected from the start.
+Those paths were rewritten to do real work:
 
-## MCP
+- OSV advisories are resolved to real fixed versions (querybatch returns ids
+  only, so details are fetched from `/v1/vulns/{id}`)
+- dependency bumps edit `package.json`, install, and run the suite, rolling back
+  on failure
+- the generated suite is executed with Vitest before it counts; a failing suite
+  is discarded
+- the after-score is recomputed from the modified tree, and the gate can return
+  BLOCKED or PARTIAL
+- changelog entries come only from applied steps, with their evidence refs
 
-The npm registry and OSV advisory data sources were accessed via fetch inside `lib/registry/npm.ts` and `lib/registry/osv.ts`. These are thin, zod-validated boundary clients — all responses are validated before entering the type system.
+## MCP and the LLM
 
-## Skills used
+No MCP servers are configured for this repository. The npm and OSV clients are
+plain `fetch` calls with zod validation at the boundary. The LLM adapter
+defaults to `none`; when a provider is configured it can rewrite plan rationales
+and draft the test suite, but it never chooses which steps run. A drafted suite
+only counts after Vitest executes it successfully.
 
-- `/ask-matt` — routed to the right skill for this multi-session build
-- `/implement` — drove each phase task by task
-- `tdd` — red-green per unit and property test
+## Skills and agents
 
-## Key design decisions captured in spec
-
-The spec records decisions like:
-- LLM is advisory only (rationale text, test generation) — the rules engine decides what to change
-- `better-sqlite3` → `@libsql/client` pivot (Windows dev machine, no C++ build tools)
-- Subprocess sandbox mode as default (Docker not guaranteed on dev hosts)
-- Evidence-or-nothing changelog: missing evidence is a build failure, not a warning
-
-Each of these was reasoned through in the spec before implementation, reducing backtracking.
+Implementation ran through Kiro CLI sessions against `tasks.md`, phase by phase,
+with the property tests as the feedback loop. No custom agents were used.

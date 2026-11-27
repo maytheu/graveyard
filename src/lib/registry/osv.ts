@@ -1,7 +1,12 @@
 import { z } from "zod";
+import semver from "semver";
 import type { Advisory, AdvisorySeverity } from "../types";
 
-const OSV_API = "https://api.osv.dev/v1/querybatch";
+const OSV_BATCH_API = "https://api.osv.dev/v1/querybatch";
+const OSV_VULN_API = "https://api.osv.dev/v1/vulns";
+
+/** querybatch only returns `{id, modified}`; full records live here. */
+const detailCache = new Map<string, z.infer<typeof VulnSchema> | null>();
 
 const SeveritySchema = z.object({
   type: z.string(),
@@ -19,12 +24,25 @@ const VulnSchema = z.object({
   database_specific: z
     .object({
       cwes: z.array(z.unknown()).optional(),
+      severity: z.string().optional(),
     })
     .optional(),
   affected: z
     .array(
       z.object({
         package: z.object({ name: z.string(), ecosystem: z.string() }).optional(),
+        events: z
+          .array(z.object({ fixed: z.string().optional() }))
+          .optional(),
+        ranges: z
+          .array(
+            z.object({
+              events: z
+                .array(z.object({ fixed: z.string().optional() }))
+                .optional(),
+            }),
+          )
+          .optional(),
         ecosystem_specific: z
           .object({ severity: z.string().optional() })
           .optional(),
@@ -32,6 +50,8 @@ const VulnSchema = z.object({
     )
     .optional(),
 });
+
+export type VulnRecord = z.infer<typeof VulnSchema>;
 
 const BatchResponseSchema = z.object({
   results: z.array(
@@ -41,7 +61,14 @@ const BatchResponseSchema = z.object({
   ),
 });
 
-function parseSeverity(vuln: z.infer<typeof VulnSchema>): AdvisorySeverity {
+export function parseSeverity(vuln: VulnRecord): AdvisorySeverity {
+  // GHSA records carry a plain label here
+  const dbSeverity = vuln.database_specific?.severity?.toLowerCase();
+  if (dbSeverity === "critical") return "critical";
+  if (dbSeverity === "high") return "high";
+  if (dbSeverity === "moderate" || dbSeverity === "medium") return "medium";
+  if (dbSeverity === "low") return "low";
+
   // Try CVSS score from severity array
   for (const s of vuln.severity ?? []) {
     if (s.type === "CVSS_V3" && s.score) {
@@ -65,6 +92,64 @@ function parseSeverity(vuln: z.infer<typeof VulnSchema>): AdvisorySeverity {
   return "unknown";
 }
 
+export function parseFixedVersion(
+  vuln: VulnRecord,
+  packageName: string,
+  installedVersion: string,
+): string | undefined {
+  const candidates: string[] = [];
+  const collect = (events?: Array<{ fixed?: string }>) => {
+    for (const event of events ?? []) {
+      if (event.fixed && semver.valid(event.fixed)) candidates.push(event.fixed);
+    }
+  };
+  for (const affected of vuln.affected ?? []) {
+    // A record can cover several packages; only the queried one applies.
+    if (
+      affected.package &&
+      (affected.package.ecosystem !== "npm" || affected.package.name !== packageName)
+    ) {
+      continue;
+    }
+    collect(affected.events);
+    for (const range of affected.ranges ?? []) collect(range.events);
+  }
+
+  // Prefer the smallest upgrade that clears the advisory, not the newest branch.
+  // A "fix" that is not above the installed version is not a fix (P8): never
+  // hand the plan a downgrade.
+  const installed = semver.valid(installedVersion);
+  if (installed) {
+    const upgrades = candidates.filter((fix) => semver.gt(fix, installed));
+    if (upgrades.length === 0) return undefined;
+    return upgrades.sort(semver.compare)[0];
+  }
+  // Unresolvable spec (e.g. `latest`): use the lowest published fix, which the
+  // plan stage still validates against the dependency's declared range.
+  if (candidates.length === 0) return undefined;
+  return candidates.sort(semver.compare)[0];
+}
+
+async function fetchVulnDetail(id: string): Promise<z.infer<typeof VulnSchema> | null> {
+  if (detailCache.has(id)) return detailCache.get(id) ?? null;
+  try {
+    const res = await fetch(`${OSV_VULN_API}/${encodeURIComponent(id)}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      detailCache.set(id, null);
+      return null;
+    }
+    const parsed = VulnSchema.safeParse(await res.json());
+    const value = parsed.success ? parsed.data : null;
+    detailCache.set(id, value);
+    return value;
+  } catch {
+    // transient network failure: retry on a later call
+    return null;
+  }
+}
+
 export async function queryAdvisories(
   packages: Array<{ name: string; version: string }>,
 ): Promise<Map<string, Advisory[]>> {
@@ -77,7 +162,7 @@ export async function queryAdvisories(
 
   let res: Response;
   try {
-    res = await fetch(OSV_API, {
+    res = await fetch(OSV_BATCH_API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ queries }),
@@ -98,19 +183,34 @@ export async function queryAdvisories(
     return new Map(packages.map((p) => [p.name, []]));
   }
 
+  // Batch response is id-only, so resolve the unique ids once, in parallel.
+  const idsByPackage = packages.map(
+    (_, i) => parsed.data.results[i]?.vulns?.map((v) => v.id) ?? [],
+  );
+  const uniqueIds = [...new Set(idsByPackage.flat())];
+  const details = new Map(
+    await Promise.all(
+      uniqueIds.map(async (id) => [id, await fetchVulnDetail(id)] as const),
+    ),
+  );
+
   const result = new Map<string, Advisory[]>();
   for (let i = 0; i < packages.length; i++) {
     const pkg = packages[i];
-    const vulns = parsed.data.results[i]?.vulns ?? [];
     result.set(
       pkg.name,
-      vulns.map((v) => ({
-        id: v.id,
-        severity: parseSeverity(v),
-        summary: v.summary ?? v.details ?? v.id,
-        url: v.references?.[0]?.url,
-        type: undefined,
-      })),
+      idsByPackage[i].map((id) => {
+        const v = details.get(id);
+        return {
+          id,
+          severity: v ? parseSeverity(v) : "unknown",
+          summary: v?.summary ?? v?.details ?? id,
+          url: v?.references?.[0]?.url,
+          type: id.startsWith("MAL-") ? "malware" : undefined,
+          package: pkg.name,
+          fixedVersion: v ? parseFixedVersion(v, pkg.name, pkg.version) : undefined,
+        };
+      }),
     );
   }
   return result;

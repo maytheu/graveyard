@@ -35,9 +35,9 @@ export async function exportArtifacts(
     await saveArtifact(jobId, "changes.patch", patchPath);
   }
 
-  // bundle.tar.gz — simple tar
+  // bundle.tar.gz — real gzip archive of the report artifacts
   const bundlePath = path.join(artifactDir, "bundle.tar.gz");
-  await createBundle(artifactDir, bundlePath, patchContent);
+  await createBundle(artifactDir, bundlePath);
   await saveArtifact(jobId, "bundle.tar.gz", bundlePath);
 }
 
@@ -49,7 +49,7 @@ function buildMarkdownReport(report: ResurrectionReport): string {
     `**Rot score:** ${report.rotBefore} → ${report.rotAfter}`,
     `**API compatible:** ${report.apiCompatible ? "Yes" : "No"}`,
     `**Advisories:** ${report.advisoryCountBefore} → ${report.advisoryCountAfter}`,
-    `**Tests:** ${report.testCountBefore} → ${report.testCountAfter}`,
+    `**Test files:** ${report.testCountBefore} → ${report.testCountAfter}`,
     ``,
     `## Changelog`,
     ``,
@@ -68,22 +68,17 @@ function buildMarkdownReport(report: ResurrectionReport): string {
   return lines.join("\n");
 }
 
-async function createBundle(dir: string, outPath: string, patchContent: string): Promise<void> {
-  // For now write a simple JSON bundle since tar is complex on Windows
-  const files: Record<string, string> = {};
-
-  try {
-    const entries = await fs.readdir(dir);
-    for (const entry of entries) {
-      if (entry === "bundle.tar.gz") continue;
-      const content = await fs.readFile(path.join(dir, entry), "utf8").catch(() => "[binary]");
-      files[entry] = content;
+async function createBundle(dir: string, outPath: string): Promise<void> {
+  const { create } = await import("tar");
+  const entries: string[] = [];
+  for (const name of ["report.json", "report.md", "changes.patch"]) {
+    try {
+      await fs.access(path.join(dir, name));
+      entries.push(name);
+    } catch {
+      // absent for this job
     }
-    if (patchContent) files["changes.patch"] = patchContent;
-  } catch {
-    // ignore
   }
-
-  // Write as tar-like JSON (real tar would need a native module)
-  await fs.writeFile(outPath, JSON.stringify(files, null, 2));
+  if (entries.length === 0) return;
+  await create({ gzip: true, file: outPath, cwd: dir, portable: true }, entries);
 }

@@ -26,47 +26,59 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Then open [http://localhost:3000](http://localhost:3000) and submit a package name.
+Then open [http://localhost:5001](http://localhost:5001) and submit a package name.
 
-## Demo mode (offline)
+## Demo data
 
 ```bash
-DEMO_MODE=1 pnpm seed
-DEMO_MODE=1 pnpm dev
+pnpm seed
 ```
 
-Serves pre-cached corpus packages with no network or LLM calls. Completes in under 20 seconds.
+Seeds four small packages by running the real pipeline against them — a
+deprecated dependency with published fixes (`mkdirp@0.5.1`), a package with no
+tests (`isarray@0.0.1`), a package with nothing safe to change
+(`left-pad@1.3.0`, ends BLOCKED), and a package with no tests, no repository
+and no license (`indexof@0.0.1`, ends REVIVED on a generated suite). Nothing is
+pre-baked: it needs network access and finishes in a few minutes. Prefer an
+empty queue when running it.
 
 ## Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `DATABASE_URL` | `file:./data/graveyard.db` | LibSQL database URL |
-| `LLM_PROVIDER` | `none` | `none \| mock \| openai` |
-| `SANDBOX_MODE` | `subprocess` | `subprocess \| container` |
-| `DEMO_MODE` | — | Set to `1` for offline demo |
+| `LLM_PROVIDER` | `none` | `none \| mock \| openai` — rationale text only |
+| `DEMO_MODE` | — | `1` extracts from a local `corpus/<name>@<version>` when present |
 | `MAX_JOBS_PER_HOUR` | `20` | Global rate limit |
 | `WALL_CLOCK_MS` | `480000` | Per-job wall clock cap (8 min) |
 
 ## Commands
 
 ```bash
-pnpm dev          # Next.js dev server + worker
-pnpm test         # Vitest unit + property + golden tests
+pnpm dev          # Next.js dev server (port 5001) + worker
+pnpm test         # Vitest unit + property tests
 pnpm typecheck    # tsc --noEmit
 pnpm lint         # ESLint
-pnpm seed         # Load corpus into SQLite
-pnpm e2e          # Playwright end-to-end tests
+pnpm seed         # Run the demo pipeline on four packages
 ```
+
+## Deploy
+
+```bash
+docker build -t graveyard .
+docker run -p 3000:3000 -v graveyard-data:/data graveyard
+```
+
+One container runs both processes (`node server.js` and `tsx src/worker.ts`), with the SQLite file on the `/data` volume. Set `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`OPENAI_MODEL` to enable LLM-written rationales; everything else works without a key.
 
 ## Architecture
 
 - **Web process** — Next.js App Router, RSC pages, SSE event streaming
 - **Worker** — background pipeline, claims jobs from SQLite, the only process that touches the sandbox
 - **SQLite** (via libsql/Drizzle) — single file, WAL mode, job state machine
-- **Sandbox** — subprocess mode: `npm install --ignore-scripts`, `node --permission` for test runs; container mode available when Docker is present
+- **Sandbox** — subprocess mode: commands run inside `work/<jobId>`, `npm install --ignore-scripts`, no lifecycle scripts, per-command timeouts, logs redacted. A container mode is on the roadmap, not implemented.
 
-See `design.md` for the full architecture and `docs/kiro-usage.md` for how Kiro was used in this build.
+See `.kiro/specs/graveyard/design.md` for the full architecture and `docs/kiro-usage.md` for how Kiro was used in this build.
 
 ## License
 

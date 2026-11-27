@@ -32,9 +32,12 @@ export interface ScoreInput {
  * S_age   = clamp01(daysSincePublish / 1460)
  * S_vuln  = clamp01( Σ_v max(0.2, cvss_v / 10) / 3 )
  * S_deps  = clamp01( deprecatedDeps / max(1, totalDeps) * 3 )
- * S_tests = 1.0  no test script
- *           0.6  test script but no test files
- *           0.0  otherwise
+ * S_tests = 1.0  no test files
+ *           0.4  test files, but no runnable test script
+ *           0.0  test files and a test script
+ *
+ * Files are checked before the script so that adding a suite to a package
+ * with no npm test script still improves the score.
  * S_repo  = 1.0 archived | 0.7 no repository field | 0.0 otherwise
  *
  * rot = round( 40*S_age + 25*S_vuln + 15*S_deps + 10*S_tests + 10*S_repo )
@@ -56,10 +59,10 @@ export function computeDecayScore(input: ScoreInput): DecayScore {
     (input.deprecatedDepCount / Math.max(1, input.totalDepCount)) * 3,
   );
 
-  const S_tests = !input.hasTestScript
+  const S_tests = !input.hasTestFiles
     ? 1.0
-    : !input.hasTestFiles
-      ? 0.6
+    : !input.hasTestScript
+      ? 0.4
       : 0.0;
 
   const S_repo = input.archived

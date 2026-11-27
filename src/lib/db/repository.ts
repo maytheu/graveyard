@@ -102,6 +102,17 @@ export async function claimJob(): Promise<Job | null> {
   return getJob(id);
 }
 
+/** Claim one specific queued job (batch runners that created it themselves). */
+export async function claimJobById(id: string): Promise<Job | null> {
+  const now = Math.floor(Date.now() / 1000);
+  await db
+    .update(jobs)
+    .set({ status: "running", claimedAt: now, updatedAt: now })
+    .where(and(eq(jobs.id, id), eq(jobs.status, "queued")));
+  const job = await getJob(id);
+  return job && job.status === "running" ? job : null;
+}
+
 function rowToJob(row: typeof jobs.$inferSelect): Job {
   return {
     id: row.id,
@@ -127,7 +138,13 @@ export async function saveSnapshot(
   unpackedBytes: number,
   license: string,
 ): Promise<void> {
-  await db.insert(snapshots).values({ jobId, registryJson, unpackedBytes, license });
+  await db
+    .insert(snapshots)
+    .values({ jobId, registryJson, unpackedBytes, license })
+    .onConflictDoUpdate({
+      target: snapshots.jobId,
+      set: { registryJson, unpackedBytes, license },
+    });
 }
 
 export async function getSnapshot(jobId: string) {
@@ -143,7 +160,13 @@ export async function saveAutopsy(
   apiHash: string,
   apiJson: string,
 ): Promise<void> {
-  await db.insert(autopsies).values({ jobId, json, apiHash, apiJson });
+  await db
+    .insert(autopsies)
+    .values({ jobId, json, apiHash, apiJson })
+    .onConflictDoUpdate({
+      target: autopsies.jobId,
+      set: { json, apiHash, apiJson },
+    });
 }
 
 export async function getAutopsy(jobId: string) {
@@ -158,7 +181,13 @@ export async function savePlan(
   json: string,
   allowHighRisk: boolean,
 ): Promise<void> {
-  await db.insert(plans).values({ jobId, json, allowHighRisk: allowHighRisk ? 1 : 0 });
+  await db
+    .insert(plans)
+    .values({ jobId, json, allowHighRisk: allowHighRisk ? 1 : 0 })
+    .onConflictDoUpdate({
+      target: plans.jobId,
+      set: { json, allowHighRisk: allowHighRisk ? 1 : 0 },
+    });
 }
 
 export async function getPlan(jobId: string) {

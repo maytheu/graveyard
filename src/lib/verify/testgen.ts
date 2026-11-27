@@ -3,58 +3,122 @@ import { getLLMAdapter } from "../llm/adapter";
 import path from "path";
 import fs from "fs";
 
+export interface GeneratedSuite {
+  testFilePath: string | null;
+  testCount: number;
+  source: "llm" | "template" | "none";
+}
+
 /**
- * Generate Vitest test files for exported functions that have no coverage.
- * Uses LLM if available; falls back to no-op.
- * Discards tests that fail against the original implementation.
+ * Generate a Vitest suite for the package entry point.
+ *
+ * The LLM is asked first when a provider is configured. Without one, a
+ * deterministic template is used: it proves the entry point loads under a
+ * modern toolchain and that each exported symbol is present. That is modest,
+ * but it is a real test of the fork rather than a claim of coverage.
  */
 export async function generateTests(
   jobId: string,
   packageDir: string,
   symbols: ApiSymbol[],
-  existingTestCount: number,
-): Promise<{ testFilePath: string | null; testCount: number }> {
+  mainRel: string,
+): Promise<GeneratedSuite> {
+  let content = "";
+  let source: GeneratedSuite["source"] = "none";
+
   const adapter = getLLMAdapter();
-  if (adapter.provider === "none") {
-    return { testFilePath: null, testCount: 0 };
+  if (adapter.provider !== "none") {
+    try {
+      const llmContent = await generateWithLlm(adapter, packageDir, symbols, mainRel);
+      if (llmContent.trim()) {
+        content = llmContent.trim() + "\n";
+        source = "llm";
+      }
+    } catch {
+      // fall through to template
+    }
   }
 
-  // Read up to 6 source files for context
-  const sourceFiles = await gatherSourceFiles(packageDir, 6);
-  const symbolList = symbols.map((s) => `${s.name}: ${s.kind} - ${s.signature}`).join("\n");
-
-  const prompt = `You are generating Vitest unit tests for a resurrected npm package.
-
-Package directory exports these symbols:
-${symbolList}
-
-Source context (up to 6 files):
-${sourceFiles}
-
-Write a Vitest test file that:
-1. Imports from the package entry point
-2. Has one test per exported function
-3. Uses only deterministic inputs (no Math.random, no Date.now)
-4. Makes no network calls
-5. Uses no snapshots
-6. Wraps each test in a try/catch or uses expect().not.toThrow() where appropriate
-
-Output only the TypeScript test file content, no explanation.`;
-
-  const response = await adapter.complete({ prompt, maxTokens: 2000 });
-  if (!response.content.trim()) {
-    return { testFilePath: null, testCount: 0 };
+  if (!content) {
+    content = buildTemplateTests(symbols, mainRel);
+    source = "template";
   }
+
+  if (!content) return { testFilePath: null, testCount: 0, source: "none" };
 
   const testDir = path.join(packageDir, "__graveyard_tests__");
   fs.mkdirSync(testDir, { recursive: true });
   const testFilePath = path.join(testDir, "generated.test.ts");
-  fs.writeFileSync(testFilePath, response.content);
+  fs.writeFileSync(testFilePath, content);
 
-  // Count test cases (rough count of `it(` and `test(`)
-  const testCount = (response.content.match(/\bit\s*\(|\btest\s*\(/g) ?? []).length;
+  const testCount = (content.match(/\bit\s*\(|\btest\s*\(/g) ?? []).length;
+  return { testFilePath, testCount, source };
+}
 
-  return { testFilePath, testCount };
+async function generateWithLlm(
+  adapter: ReturnType<typeof getLLMAdapter>,
+  packageDir: string,
+  symbols: ApiSymbol[],
+  mainRel: string,
+): Promise<string> {
+  const sourceFiles = await gatherSourceFiles(packageDir, 6);
+  const symbolList = symbols.map((s) => `${s.name}: ${s.kind} - ${s.signature}`).join("\n");
+
+  const prompt = `You are generating a Vitest suite for a resurrected npm package.
+
+The entry module is ./${mainRel} (relative to the test file, which lives in __graveyard_tests__/).
+Exports:
+${symbolList || "(catalogue unavailable — test that the entry point loads)"}
+
+Source context:
+${sourceFiles}
+
+Rules:
+1. Import from "../${mainRel}".
+2. One test per exported function, deterministic inputs only.
+3. No network, no snapshots, no fake timers.
+4. Output only TypeScript test file content.`;
+
+  const response = await adapter.complete({ prompt, maxTokens: 2000 });
+  return response.content;
+}
+
+/**
+ * Deterministic fallback suite.
+ */
+export function buildTemplateTests(symbols: ApiSymbol[], mainRel: string): string {
+  const importPath = `../${mainRel.replace(/^\.\//, "")}`;
+  const lines: string[] = [
+    'import { describe, expect, it } from "vitest";',
+    `import entry, * as namespace from "${importPath}";`,
+    "",
+    'describe("resurrected entry point", () => {',
+    '  it("loads under a modern module resolver", () => {',
+    "    expect(entry).toBeDefined();",
+    "  });",
+    '  it("exposes a callable or object at the default export", () => {',
+    '    expect(["function", "object"]).toContain(typeof entry);',
+    "  });",
+  ];
+
+  const testable = symbols
+    .filter((s) => s.name && s.name !== "default")
+    .slice(0, 20);
+
+  if (testable.length > 0) {
+    lines.push('  it("keeps every documented export", () => {');
+    lines.push("    const names = [");
+    for (const symbol of testable) lines.push(`      ${JSON.stringify(symbol.name)},`);
+    lines.push("    ];");
+    lines.push("    for (const name of names) {");
+    lines.push("      const value = (namespace as Record<string, unknown>)[name];");
+    lines.push("      expect(value, `missing export: ${name}`).toBeDefined();");
+    lines.push("    }");
+    lines.push("  });");
+  }
+
+  lines.push("});", "");
+  return lines.join("\n");
 }
 
 async function gatherSourceFiles(packageDir: string, maxFiles: number): Promise<string> {
@@ -83,6 +147,5 @@ async function gatherSourceFiles(packageDir: string, maxFiles: number): Promise<
   }
 
   walkDir(packageDir, 0);
-
   return files.map((f) => `// File: ${f.path}\n${f.content}`).join("\n\n---\n\n");
 }

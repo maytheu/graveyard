@@ -49,9 +49,12 @@ export async function runInSandbox(
   fs.mkdirSync(logDir, { recursive: true });
   const logPath = path.join(logDir, `${stepId}-${attempt}.log`);
 
-  // Build env — strip secrets, disable npm scripts
+  // Build env — strip secrets, disable npm scripts.
+  // NODE_ENV must not leak in: the production image sets `production`, which
+  // makes npm skip devDependencies — the fork's test runner would vanish.
   const safeEnv: NodeJS.ProcessEnv = {
     ...process.env,
+    NODE_ENV: "development",
     npm_config_ignore_scripts: "1",
     npm_config_audit: "false",
     npm_config_fund: "false",
@@ -71,10 +74,13 @@ export async function runInSandbox(
   console.log(`[sandbox] job=${jobId} step=${stepId} attempt=${attempt} cmd=${redactedCommand}`);
 
   return new Promise((resolve, reject) => {
+    // Only .cmd/.bat shims need a shell on Windows; node and npm's JS entry
+    // run directly, which avoids cmd.exe DLL-init failures.
+    const needsShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(command);
     const proc = spawn(command, args, {
       cwd: resolvedCwd,
       env: safeEnv,
-      shell: false,
+      shell: needsShell,
     });
 
     let stdout = "";
@@ -112,25 +118,75 @@ export async function runInSandbox(
 }
 
 /**
+ * Resolve npm's CLI JS so it can be run with the current node binary.
+ * Falls back to the .cmd shim when the layout is unexpected.
+ */
+function npmInvocation(args: string[]): { command: string; args: string[] } {
+  const candidates = [
+    path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+    path.join(path.dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ];
+  const cli = candidates.find((p) => fs.existsSync(p));
+  if (cli) return { command: process.execPath, args: [cli, ...args] };
+  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+  return { command: npmCmd, args };
+}
+
+/**
  * Run npm install with scripts and audit disabled.
  */
 export async function installDeps(jobId: string, stepId: string, cwd: string): Promise<RunResult> {
-  const isWindows = process.platform === "win32";
-  const npmCmd = isWindows ? "npm.cmd" : "npm";
-  return runInSandbox(jobId, stepId, 0, npmCmd, ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"], {
+  const npm = npmInvocation(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"]);
+  return runInSandbox(jobId, stepId, 0, npm.command, npm.args, {
     cwd,
-    timeoutMs: 120_000,
+    timeoutMs: 300_000,
   });
 }
 
 /**
- * Run the test suite (npm test).
+ * Run the package's own test suite via its npm test script.
  */
 export async function runTests(jobId: string, stepId: string, cwd: string): Promise<RunResult> {
-  const isWindows = process.platform === "win32";
-  const npmCmd = isWindows ? "npm.cmd" : "npm";
-  return runInSandbox(jobId, stepId, 1, npmCmd, ["test", "--", "--passWithNoTests"], {
+  const npm = npmInvocation(["test"]);
+  return runInSandbox(jobId, stepId, 1, npm.command, npm.args, {
     cwd,
-    timeoutMs: 120_000,
+    timeoutMs: 180_000,
+  });
+}
+
+/**
+ * Install a dev dependency (used to bring our own test runner into the fork).
+ */
+export async function installDevDependency(
+  jobId: string,
+  stepId: string,
+  cwd: string,
+  spec: string,
+): Promise<RunResult> {
+  const npm = npmInvocation([
+    "install",
+    "--save-dev",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--legacy-peer-deps",
+    spec,
+  ]);
+  return runInSandbox(jobId, stepId, 0, npm.command, npm.args, { cwd, timeoutMs: 300_000 });
+}
+
+/**
+ * Run a local JS entry point with the current node binary (no network, no shell).
+ */
+export async function runNodeEntry(
+  jobId: string,
+  stepId: string,
+  cwd: string,
+  entryRelPath: string,
+  args: string[],
+): Promise<RunResult> {
+  return runInSandbox(jobId, stepId, 1, process.execPath, [entryRelPath, ...args], {
+    cwd,
+    timeoutMs: 300_000,
   });
 }

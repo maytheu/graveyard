@@ -4,11 +4,11 @@
     {
       "name": "Autopsy property tests on save",
       "trigger": "PostFileSave",
-      "description": "Run property tests for the scoring core whenever autopsy files are saved",
+      "description": "Run the scoring and API-surface property tests whenever autopsy files are saved",
       "matcher": "src/lib/autopsy/",
       "action": {
         "type": "command",
-        "command": "powershell -Command \"Set-Location 'c:\\Users\\user\\OneDrive\\Documents\\personal\\code\\hack\\graveyard'; pnpm vitest run tests/property/score.test.ts\""
+        "command": "pnpm vitest run tests/property/score.test.ts tests/property/api-surface.test.ts"
       }
     }
   ]

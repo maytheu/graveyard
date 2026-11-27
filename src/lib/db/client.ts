@@ -18,6 +18,13 @@ if (dbUrl.startsWith("file:")) {
 
 const libsqlClient = createClient({ url: dbUrl });
 
+// The web process and the worker each hold their own connection to the same
+// file. WAL + a busy timeout lets them write without SQLITE_BUSY races.
+if (dbUrl.startsWith("file:")) {
+  libsqlClient.execute("PRAGMA journal_mode = WAL").catch(() => undefined);
+  libsqlClient.execute("PRAGMA busy_timeout = 10000").catch(() => undefined);
+}
+
 export const db = drizzle(libsqlClient, { schema });
 
 export type Db = typeof db;

@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs";
 import { queryAdvisories, highestSeverity } from "../registry/osv";
+import { fetchDeprecationMap } from "../registry/npm";
 import type { DependencyInventory, Advisory } from "../types";
 
 export interface DepScanResult {
@@ -50,13 +51,13 @@ export async function scanDependencies(
 
   const advisoryMap = await queryAdvisories(queries);
 
-  // Check deprecation
+  // Check deprecation — use the supplied map, else ask the registry directly
+  const deprecationMap =
+    packumentVersions ?? (await fetchDeprecationMap(depEntries.map(([name]) => name)));
   const deprecatedDepNames: string[] = [];
-  if (packumentVersions) {
-    for (const [name] of depEntries) {
-      if (packumentVersions[name]?.deprecated) {
-        deprecatedDepNames.push(name);
-      }
+  for (const [name] of depEntries) {
+    if (deprecationMap[name]?.deprecated) {
+      deprecatedDepNames.push(name);
     }
   }
 
@@ -81,41 +82,54 @@ export function checkHasTests(packageDir: string): {
   hasTestScript: boolean;
   hasTestFiles: boolean;
 } {
+  return {
+    hasTestScript: hasTestScript(packageDir),
+    hasTestFiles: findTestFiles(packageDir).length > 0,
+  };
+}
+
+/** Count test files actually shipped, ignoring node_modules. */
+export function countTestFiles(packageDir: string): number {
+  return findTestFiles(packageDir).length;
+}
+
+function hasTestScript(packageDir: string): boolean {
   const pkgJsonPath = path.join(packageDir, "package.json");
-  let hasTestScript = false;
-  let hasTestFiles = false;
-
-  if (fs.existsSync(pkgJsonPath)) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as Record<string, unknown>;
-      const scripts = pkg.scripts as Record<string, string> | undefined;
-      if (scripts?.test && scripts.test !== "echo \"Error: no test specified\" && exit 1") {
-        hasTestScript = true;
-      }
-    } catch {
-      // ignore
-    }
+  if (!fs.existsSync(pkgJsonPath)) return false;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as Record<string, unknown>;
+    const scripts = pkg.scripts as Record<string, string> | undefined;
+    return Boolean(scripts?.test && scripts.test !== "echo \"Error: no test specified\" && exit 1");
+  } catch {
+    return false;
   }
+}
 
-  // Look for test files
-  const testPatterns = [/\.test\.[jt]s$/, /\.spec\.[jt]s$/, /^test\.[jt]s$/];
-  const testDirs = ["test", "tests", "__tests__", "spec"];
+const TEST_PATTERNS = [/\.test\.[jt]s$/, /\.spec\.[jt]s$/, /^test\.[jt]s$/];
+const TEST_DIRS = ["test", "tests", "__tests__", "spec"];
+const CODE_FILE = /\.(js|ts|mjs|cjs)$/i;
 
-  function walkForTests(dir: string, depth = 0): void {
-    if (hasTestFiles || depth > 4) return;
+function findTestFiles(packageDir: string): string[] {
+  const found: string[] = [];
+
+  function walk(dir: string, depth: number, insideTestDir: boolean): void {
+    if (depth > 4) return;
     try {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.name === "node_modules") continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (testDirs.includes(entry.name) || depth < 2) {
-            walkForTests(full, depth + 1);
+          const isTestDir = TEST_DIRS.includes(entry.name);
+          if (isTestDir || insideTestDir || depth < 2) {
+            walk(full, depth + 1, insideTestDir || isTestDir);
           }
         } else if (entry.isFile()) {
-          if (testPatterns.some((p) => p.test(entry.name))) {
-            hasTestFiles = true;
-            return;
+          // Everything code-shaped inside a test directory counts, including
+          // runners like tap/nodeunit that do not use *.test naming.
+          const matchesName = TEST_PATTERNS.some((p) => p.test(entry.name));
+          if (matchesName || (insideTestDir && CODE_FILE.test(entry.name))) {
+            found.push(full);
           }
         }
       }
@@ -124,7 +138,6 @@ export function checkHasTests(packageDir: string): {
     }
   }
 
-  walkForTests(packageDir);
-
-  return { hasTestScript, hasTestFiles };
+  walk(packageDir, 0, false);
+  return found;
 }
