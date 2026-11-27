@@ -47,6 +47,7 @@ empty queue when running it.
 | Variable | Default | Description |
 |---|---|---|
 | `DATABASE_URL` | `file:./data/graveyard.db` | LibSQL database URL |
+| `WORK_DIR` | `./work` | Root for per-job workspaces and artifacts |
 | `LLM_PROVIDER` | `none` | `none \| mock \| openai` — rationale text only |
 | `DEMO_MODE` | — | `1` extracts from a local `corpus/<name>@<version>` when present |
 | `MAX_JOBS_PER_HOUR` | `20` | Global rate limit |

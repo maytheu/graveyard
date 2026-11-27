@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs/promises";
 import { IngestError } from "../types";
+import { workPath } from "../paths";
 
 const MAX_UNPACKED_BYTES = 25 * 1024 * 1024; // 25 MB
 
@@ -20,7 +21,7 @@ export async function extractPackage(
   version: string,
   demoMode = false,
 ): Promise<ExtractResult> {
-  const workDir = path.join(process.cwd(), "work", jobId, "src");
+  const workDir = workPath(jobId, "src");
   await fs.mkdir(workDir, { recursive: true });
 
   if (demoMode) {

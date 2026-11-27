@@ -1,4 +1,4 @@
-app = "graveyard-maytheu"
+app = "graveyard"
 primary_region = "iad"
 
 [build]
@@ -7,20 +7,19 @@ primary_region = "iad"
 [env]
   DATABASE_URL = "file:/data/graveyard.db"
   DATABASE_DIR = "/data"
+  WORK_DIR = "/data/work"
   HOSTNAME = "0.0.0.0"
   PORT = "3000"
   LLM_PROVIDER = "none"
   NEXT_TELEMETRY_DISABLED = "1"
 
-# SQLite lives on /data, per-job workspaces and artifacts on /app/work.
-# Both must be volumes; the machine filesystem is replaced on every deploy.
+# One volume holds both SQLite and per-job workspaces. Fly volumes are
+# zone-local and cannot be pinned, so two volumes may land in different zones
+# and refuse to attach to the same machine. WORK_DIR points the pipeline at
+# /data/work instead of the image filesystem.
 [[mounts]]
   source = "graveyard_data"
   destination = "/data"
-
-[[mounts]]
-  source = "graveyard_work"
-  destination = "/app/work"
 
 [http_service]
   internal_port = 3000

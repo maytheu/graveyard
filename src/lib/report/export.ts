@@ -2,6 +2,7 @@ import path from "path";
 import fs from "fs/promises";
 import type { ResurrectionReport, ChangelogEntry } from "../types";
 import { saveArtifact } from "../db/repository";
+import { workPath } from "../paths";
 
 /**
  * Emit all report artifacts:
@@ -15,7 +16,7 @@ export async function exportArtifacts(
   report: ResurrectionReport,
   patchContent: string,
 ): Promise<void> {
-  const artifactDir = path.join(process.cwd(), "work", jobId, "artifacts");
+  const artifactDir = workPath(jobId, "artifacts");
   await fs.mkdir(artifactDir, { recursive: true });
 
   // report.json

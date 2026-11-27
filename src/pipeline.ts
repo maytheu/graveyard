@@ -5,6 +5,7 @@
 
 import path from "path";
 import fs from "fs";
+import { workPath } from "./lib/paths";
 import { spawnSync } from "child_process";
 import {
   updateJobStatus,
@@ -333,7 +334,7 @@ export async function runPipeline(job: Job): Promise<void> {
  * Keep the pre-change package.json so the artifact patch shows real edits.
  */
 function ensureBaseline(jobId: string, packageDir: string): string {
-  const dir = path.join(process.cwd(), "work", jobId, "baseline");
+  const dir = workPath(jobId, "baseline");
   fs.mkdirSync(dir, { recursive: true });
   for (const name of ["package.json", "package-lock.json", "npm-shrinkwrap.json"]) {
     const from = path.join(packageDir, name);

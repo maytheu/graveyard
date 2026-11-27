@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { workPath } from "../paths";
 
 export interface SandboxPolicy {
   jobWorkspace: string;
@@ -16,7 +17,7 @@ const DANGEROUS_PATTERNS = [
 
 export function buildPolicy(jobId: string): SandboxPolicy {
   return {
-    jobWorkspace: path.join(process.cwd(), "work", jobId),
+    jobWorkspace: workPath(jobId),
     disallowedPatterns: DANGEROUS_PATTERNS,
     maxWallClockMs: parseInt(process.env.WALL_CLOCK_MS ?? "480000", 10),
     maxSandboxExecutions: 25,
