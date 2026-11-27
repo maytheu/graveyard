@@ -53,8 +53,11 @@ export async function runInSandbox(
   // Build env — strip secrets, disable npm scripts.
   // NODE_ENV must not leak in: the production image sets `production`, which
   // makes npm skip devDependencies — the fork's test runner would vanish.
+  // CI keeps interactive test scripts from hanging: `jest --watchAll` refuses
+  // to watch under CI, where it would otherwise never exit.
   const safeEnv: NodeJS.ProcessEnv = {
     ...process.env,
+    CI: "1",
     NODE_ENV: "development",
     npm_config_ignore_scripts: "1",
     npm_config_audit: "false",
@@ -78,42 +81,59 @@ export async function runInSandbox(
     // Only .cmd/.bat shims need a shell on Windows; node and npm's JS entry
     // run directly, which avoids cmd.exe DLL-init failures.
     const needsShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(command);
+    // A POSIX process group lets a timed-out command take its children with it:
+    // killing `npm` alone would leave a watch-mode test runner alive.
+    const detached = process.platform !== "win32";
     const proc = spawn(command, args, {
       cwd: resolvedCwd,
       env: safeEnv,
       shell: needsShell,
+      detached,
     });
 
     let stdout = "";
     let stderr = "";
+    let settled = false;
 
     proc.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
     proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
 
+    const finish = async (exitCode: number, stderrText: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const redactedOutput = redactSecrets(`STDOUT:\n${stdout}\nSTDERR:\n${stderrText}`);
+      fs.writeFileSync(logPath, `CMD: ${redactedCommand}\n\n${redactedOutput}`);
+      await saveRun(jobId, stepId, attempt, redactedCommand, exitCode, logPath, exitCode === 0).catch(() => {});
+      resolve({
+        exitCode,
+        stdout: redactSecrets(stdout),
+        stderr: redactSecrets(stderrText),
+        ok: exitCode === 0,
+      });
+    };
+
     const timer = setTimeout(() => {
-      proc.kill("SIGTERM");
-      reject(new SandboxError("SANDBOX_TIMEOUT", `Command timed out after ${timeoutMs}ms`));
+      // A hung command is a failed run, not a crash: the caller decides what a
+      // failure means (rollback, blocked step, PARTIAL verdict).
+      try {
+        if (detached && proc.pid) process.kill(-proc.pid, "SIGKILL");
+        else proc.kill("SIGKILL");
+      } catch {
+        proc.kill("SIGKILL");
+      }
+      void finish(124, `Command timed out after ${timeoutMs}ms`);
     }, timeoutMs);
 
     proc.on("error", (err) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(new SandboxError("SANDBOX_SPAWN", `Failed to spawn command: ${err.message}`));
     });
 
-    proc.on("close", async (code) => {
-      clearTimeout(timer);
-      const exitCode = code ?? -1;
-      const redactedOutput = redactSecrets(`STDOUT:\n${stdout}\nSTDERR:\n${stderr}`);
-      fs.writeFileSync(logPath, `CMD: ${redactedCommand}\n\n${redactedOutput}`);
-
-      await saveRun(jobId, stepId, attempt, redactedCommand, exitCode, logPath, exitCode === 0).catch(() => {});
-
-      resolve({
-        exitCode,
-        stdout: redactSecrets(stdout),
-        stderr: redactSecrets(stderr),
-        ok: exitCode === 0,
-      });
+    proc.on("close", (code) => {
+      void finish(code ?? -1, stderr);
     });
   });
 }
@@ -171,14 +191,40 @@ export function installInvocation(packageManager: PackageManager): Invocation {
 }
 
 /** Command used to run the fork's own `test` script. */
-export function testInvocation(packageManager: PackageManager): Invocation {
+export function testInvocation(
+  packageManager: PackageManager,
+  extraArgs: string[] = [],
+): Invocation {
   switch (packageManager) {
     case "yarn":
-      return managerInvocation("yarn", ["run", "test"]);
+      return managerInvocation("yarn", ["run", "test", ...extraArgs]);
     case "pnpm":
-      return managerInvocation("pnpm", ["run", "test"]);
+      return managerInvocation("pnpm", ["run", "test", ...extraArgs]);
     default:
-      return npmInvocation(["test"]);
+      return npmInvocation(extraArgs.length > 0 ? ["test", "--", ...extraArgs] : ["test"]);
+  }
+}
+
+const WATCH_FLAG = /(?:^|\s)--watch(?:All)?(?:\s|=|$)/;
+
+/**
+ * Flags that turn a watch-mode test script into a one-shot run. A script like
+ * `jest --watchAll` never exits, so the sandbox would hang until the timeout.
+ * Unknown runners get no flags and fall back to the timeout.
+ */
+export function disableWatchArgs(script: string | undefined): string[] {
+  if (!script || !WATCH_FLAG.test(script)) return [];
+  if (/\bjest\b/.test(script)) return ["--watchAll=false"];
+  if (/\bvitest\b/.test(script)) return ["--run"];
+  return [];
+}
+
+function testScript(cwd: string): string | undefined {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(cwd, "package.json"), "utf8"));
+    return typeof pkg?.scripts?.test === "string" ? pkg.scripts.test : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -244,7 +290,7 @@ export async function runTests(
   cwd: string,
   packageManager: PackageManager = "npm",
 ): Promise<RunResult> {
-  const inv = testInvocation(packageManager);
+  const inv = testInvocation(packageManager, disableWatchArgs(testScript(cwd)));
   return runInSandbox(jobId, stepId, 1, inv.command, inv.args, {
     cwd,
     timeoutMs: 180_000,
