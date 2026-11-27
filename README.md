@@ -66,10 +66,11 @@ pnpm seed         # Run the demo pipeline on four packages
 
 ```bash
 docker build -t graveyard .
-docker run -p 3000:3000 -v graveyard-data:/data graveyard
+docker run -d --name graveyard -p 3000:3000 \
+  -v graveyard-data:/data -v graveyard-work:/app/work graveyard
 ```
 
-One container runs both processes (`node server.js` and `tsx src/worker.ts`), with the SQLite file on the `/data` volume. Set `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`OPENAI_MODEL` to enable LLM-written rationales; everything else works without a key.
+One container runs both processes (`node server.js` and `tsx src/worker.ts`), with the SQLite file on `/data` and per-job artifacts on `/app/work` so both survive container recreation. Set `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`OPENAI_MODEL` to enable LLM-written rationales; everything else works without a key.
 
 ## Architecture
 
