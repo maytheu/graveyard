@@ -1,36 +1,31 @@
 // PROTOTYPE variant C — Neon Crypt
-// Dark indigo/purple, animated gradient borders, glassmorphism cards, ambient glow.
+// Indigo/violet glass, drifting aurora blobs, animated gradient borders.
+// Dark by default, "dawn crypt" in light mode. Tokens in theme-css.ts.
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import type { Job } from "@/lib/types";
 
-// --- Animated gradient border wrapper ---
-function GlowCard({
-  children,
-  className = "",
-  href,
-  active = false,
-}: {
+function GlowCard({ children, href, className = "" }: {
   children: React.ReactNode;
-  className?: string;
   href?: string;
-  active?: boolean;
+  className?: string;
 }) {
   const inner = (
     <div
-      className={`relative rounded-xl bg-indigo-950/60 backdrop-blur-sm border border-indigo-800/40 p-4 transition-all duration-300 ${
-        active ? "border-purple-500/60 shadow-[0_0_20px_rgba(168,85,247,0.2)]" : "hover:border-purple-700/60 hover:shadow-[0_0_16px_rgba(99,60,180,0.25)]"
-      } ${className}`}
+      className={`proto-shimmer group rounded-2xl p-px transition-shadow duration-300 hover:shadow-[0_0_24px_var(--glow)] ${className}`}
+      style={{ backgroundImage: "linear-gradient(120deg, var(--accent), var(--accent-2), var(--accent))" }}
     >
-      {children}
+      <div className="rounded-[15px] bg-[var(--panel)] backdrop-blur-md p-4 h-full transition-transform duration-300 group-hover:-translate-y-0.5">
+        {children}
+      </div>
     </div>
   );
   if (href) {
     return (
-      <Link href={href} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded-xl">
+      <Link href={href} className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl">
         {inner}
       </Link>
     );
@@ -38,28 +33,25 @@ function GlowCard({
   return inner;
 }
 
-// --- Ambient background ---
 function AmbientBg() {
   return (
     <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
-      {/* Large radial blobs */}
       <div
-        className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full opacity-20"
-        style={{ background: "radial-gradient(circle, #7c3aed 0%, transparent 70%)" }}
+        className="proto-drift absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full opacity-20"
+        style={{ background: "radial-gradient(circle, var(--accent) 0%, transparent 70%)" }}
       />
       <div
-        className="absolute top-1/3 -right-60 w-[500px] h-[500px] rounded-full opacity-15"
-        style={{ background: "radial-gradient(circle, #4f46e5 0%, transparent 70%)" }}
+        className="proto-drift absolute top-1/3 -right-60 w-[500px] h-[500px] rounded-full opacity-15"
+        style={{ background: "radial-gradient(circle, var(--accent-2) 0%, transparent 70%)", animationDuration: "28s", animationDelay: "-6s" }}
       />
       <div
-        className="absolute -bottom-20 left-1/3 w-[400px] h-[400px] rounded-full opacity-10"
-        style={{ background: "radial-gradient(circle, #db2777 0%, transparent 70%)" }}
+        className="proto-drift absolute -bottom-20 left-1/3 w-[400px] h-[400px] rounded-full opacity-10"
+        style={{ background: "radial-gradient(circle, var(--bad) 0%, transparent 70%)", animationDuration: "34s", animationDelay: "-12s" }}
       />
     </div>
   );
 }
 
-// --- Neon submit form ---
 function NeonForm() {
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
@@ -84,35 +76,37 @@ function NeonForm() {
   };
 
   return (
-    <form onSubmit={submit} className="relative">
-      <div className="flex gap-3 items-center bg-indigo-950/80 border border-indigo-700/50 rounded-xl px-5 py-3 focus-within:border-purple-500 focus-within:shadow-[0_0_20px_rgba(168,85,247,0.3)] transition-all backdrop-blur-sm">
-        <span className="text-purple-400 text-lg select-none" aria-hidden="true">🪦</span>
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Enter package name…"
-          className="flex-1 bg-transparent text-indigo-100 placeholder:text-indigo-600 outline-none font-mono text-sm"
-          disabled={loading}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="npm package name"
-        />
+    <form onSubmit={submit}>
+      <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:items-center bg-[var(--panel)] border pv-hairline rounded-xl px-4 sm:px-5 py-3 focus-within:shadow-[0_0_20px_var(--glow)] transition-shadow backdrop-blur-sm">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <span className="text-[var(--accent)] text-lg select-none" aria-hidden="true">🪦</span>
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="Enter package name…"
+            className="flex-1 min-w-0 bg-transparent text-[var(--fg)] placeholder:text-[var(--dim)] outline-none font-mono text-sm"
+            disabled={loading}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="npm package name"
+          />
+        </div>
         <button
           type="submit"
           disabled={loading || !value.trim()}
-          className="relative text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          className="relative text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed text-white transition-all"
           style={{
             background: loading || !value.trim()
-              ? "rgb(109 40 217 / 0.3)"
-              : "linear-gradient(135deg, #7c3aed, #4f46e5)",
-            boxShadow: value.trim() && !loading ? "0 0 16px rgba(124,58,237,0.5)" : undefined,
-            color: "white",
+              ? "var(--panel-2)"
+              : "linear-gradient(135deg, var(--accent), var(--accent-2))",
+            boxShadow: value.trim() && !loading ? "0 0 16px var(--glow)" : undefined,
+            color: value.trim() && !loading ? "#fff" : "var(--muted)",
           }}
         >
           {loading ? (
-            <span className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full border-2 border-purple-300 border-t-transparent animate-spin" />
+            <span className="flex items-center justify-center gap-2">
+              <span className="w-3 h-3 rounded-full border-2 border-white/70 border-t-transparent animate-spin" />
               Reviving…
             </span>
           ) : (
@@ -120,27 +114,22 @@ function NeonForm() {
           )}
         </button>
       </div>
-      {error && (
-        <p className="text-pink-400 text-xs font-mono mt-2">{error}</p>
-      )}
+      {error && <p className="text-[var(--bad)] text-xs font-mono mt-2">{error}</p>}
     </form>
   );
 }
 
-// --- Decay ring (radial progress) ---
 function DecayRing({ score }: { score: number }) {
   const pct = Math.min(100, Math.max(0, score));
   const r = 20;
   const circ = 2 * Math.PI * r;
   const dash = circ * (pct / 100);
-
-  const hue = Math.round(280 - pct * 1.5); // purple → pink → red
-  const color = pct >= 70 ? "#f43f5e" : pct >= 40 ? "#f59e0b" : "#a78bfa";
+  const color = pct >= 70 ? "var(--bad)" : pct >= 40 ? "var(--warn)" : "var(--accent)";
 
   return (
     <div className="relative w-14 h-14 shrink-0">
       <svg viewBox="0 0 48 48" className="w-14 h-14 -rotate-90">
-        <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="4" />
+        <circle cx="24" cy="24" r={r} fill="none" stroke="var(--border)" strokeWidth="4" />
         <circle
           cx="24" cy="24" r={r}
           fill="none"
@@ -148,36 +137,27 @@ function DecayRing({ score }: { score: number }) {
           strokeWidth="4"
           strokeDasharray={`${dash} ${circ}`}
           strokeLinecap="round"
-          style={{ filter: `drop-shadow(0 0 4px ${color})` }}
+          style={{ filter: "drop-shadow(0 0 4px var(--glow))" }}
         />
       </svg>
-      <span
-        className="absolute inset-0 flex items-center justify-center font-mono font-bold text-xs"
-        style={{ color }}
-      >
+      <span className="absolute inset-0 flex items-center justify-center font-mono font-bold text-xs" style={{ color }}>
         {pct}
       </span>
     </div>
   );
 }
 
-// --- Verdict pill ---
 function VerdictPill({ verdict }: { verdict: string | null }) {
   if (!verdict) return null;
-  const map: Record<string, { from: string; to: string; shadow: string }> = {
-    REVIVED: { from: "#22c55e", to: "#16a34a", shadow: "rgba(34,197,94,0.4)" },
-    PARTIAL: { from: "#f59e0b", to: "#d97706", shadow: "rgba(245,158,11,0.4)" },
-    BLOCKED: { from: "#ef4444", to: "#dc2626", shadow: "rgba(239,68,68,0.4)" },
-  };
-  const s = map[verdict];
-  if (!s) return <span className="text-xs text-indigo-400 font-mono">{verdict}</span>;
+  const color =
+    verdict === "REVIVED" ? "var(--ok)" :
+    verdict === "PARTIAL" ? "var(--warn)" :
+    verdict === "BLOCKED" ? "var(--bad)" : null;
+  if (!color) return <span className="text-xs text-[var(--muted)] font-mono">{verdict}</span>;
   return (
     <span
       className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full text-white"
-      style={{
-        background: `linear-gradient(90deg, ${s.from}, ${s.to})`,
-        boxShadow: `0 0 8px ${s.shadow}`,
-      }}
+      style={{ background: color, boxShadow: "0 0 8px var(--glow)" }}
     >
       {verdict === "REVIVED" && "✦ "}
       {verdict}
@@ -185,130 +165,119 @@ function VerdictPill({ verdict }: { verdict: string | null }) {
   );
 }
 
-// --- Animated status dot ---
 function StatusDot({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    done: "bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.8)]",
-    running: "bg-blue-400 shadow-[0_0_6px_rgba(96,165,250,0.8)] animate-pulse",
-    failed: "bg-red-400 shadow-[0_0_6px_rgba(248,113,113,0.8)]",
-    refused: "bg-orange-400 shadow-[0_0_6px_rgba(251,146,60,0.8)]",
-    queued: "bg-indigo-400",
-  };
+  const color =
+    status === "done" ? "var(--ok)" :
+    status === "running" ? "var(--run)" :
+    status === "failed" ? "var(--bad)" :
+    status === "refused" ? "var(--warn)" : "var(--accent)";
   return (
     <span
-      className={`inline-block w-2 h-2 rounded-full ${map[status] ?? "bg-zinc-500"}`}
+      className={`inline-block w-2 h-2 rounded-full ${status === "running" ? "proto-pulse" : ""}`}
+      style={{ background: color, boxShadow: `0 0 6px ${color}` }}
       aria-label={status}
     />
   );
 }
 
-// --- Crypt card ---
-function CryptCard({ job }: { job: Job }) {
+function CryptCard({ job, index }: { job: Job; index: number }) {
   const daysOld = Math.floor((Date.now() / 1000 - job.createdAt) / 86400);
 
   return (
-    <GlowCard href={`/p/${job.id}`}>
-      <div className="flex items-start gap-3">
-        <div className="flex-1 min-w-0">
-          <h2 className="text-indigo-100 font-mono font-bold text-sm truncate">
-            {job.pkg}
-          </h2>
-          <p className="text-indigo-500 font-mono text-xs">@{job.version}</p>
+    <div className="proto-rise" style={{ "--i": index } as React.CSSProperties}>
+      <GlowCard href={`/p/${job.id}`}>
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-[var(--strong)] font-mono font-bold text-sm truncate">{job.pkg}</h2>
+            <p className="text-[var(--muted)] font-mono text-xs">@{job.version}</p>
+          </div>
+          {job.rotBefore !== null && <DecayRing score={job.rotBefore} />}
         </div>
-        {job.rotBefore !== null && <DecayRing score={job.rotBefore} />}
-      </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <StatusDot status={job.status} />
-          <span className="text-indigo-400 font-mono text-xs">{job.status}</span>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <StatusDot status={job.status} />
+            <span className="text-[var(--muted)] font-mono text-xs">{job.status}</span>
+          </div>
+          <VerdictPill verdict={job.verdict} />
         </div>
-        <VerdictPill verdict={job.verdict} />
-      </div>
 
-      <p className="text-indigo-700 font-mono text-[10px] mt-2">
-        {daysOld === 0 ? "submitted today" : `${daysOld}d ago`}
-      </p>
-    </GlowCard>
+        <p className="text-[var(--dim)] font-mono text-[10px] mt-2">
+          {daysOld === 0 ? "submitted today" : `${daysOld}d ago`}
+        </p>
+      </GlowCard>
+    </div>
   );
 }
 
-// --- Main export ---
 export function VariantC({ jobs }: { jobs: Job[] }) {
   return (
-    <div className="min-h-screen relative" style={{ background: "linear-gradient(135deg, #0f0a1e 0%, #1a1035 50%, #0d0d1a 100%)" }}>
+    <div
+      className="min-h-screen pb-28 relative text-[var(--fg)]"
+      style={{ backgroundColor: "var(--bg)", backgroundImage: "var(--bg-img)" }}
+    >
       <AmbientBg />
 
       <div className="relative" style={{ zIndex: 1 }}>
-        {/* Header */}
-        <header className="px-6 py-6 border-b border-indigo-900/40">
-          <div className="max-w-5xl mx-auto flex items-center justify-between">
+        <header className="px-4 sm:px-6 py-6 border-b pv-hairline">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
             <div>
               <h1
                 className="text-2xl font-black tracking-tight"
                 style={{
-                  background: "linear-gradient(90deg, #c084fc, #818cf8, #6366f1)",
+                  backgroundImage: "linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent))",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
-                  filter: "drop-shadow(0 0 12px rgba(192,132,252,0.4))",
+                  filter: "drop-shadow(0 0 12px var(--glow))",
                 }}
               >
                 🪦 Graveyard
               </h1>
-              <p className="text-indigo-500 text-xs font-mono mt-0.5">
+              <p className="text-[var(--muted)] text-xs font-mono mt-0.5">
                 Resurrect abandoned npm packages
               </p>
             </div>
             <div className="text-right hidden sm:block">
-              <div className="text-indigo-400 font-mono text-xs">{jobs.length} in the crypt</div>
+              <div className="text-[var(--muted)] font-mono text-xs">{jobs.length} in the crypt</div>
             </div>
           </div>
         </header>
 
-        <div className="max-w-5xl mx-auto px-6 py-8">
-          {/* Hero submit */}
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
           <section className="mb-12">
             <div className="text-center mb-6">
               <h2
                 className="text-3xl sm:text-4xl font-black mb-2"
                 style={{
-                  background: "linear-gradient(90deg, #e879f9, #818cf8)",
+                  backgroundImage: "linear-gradient(90deg, var(--accent), var(--accent-2))",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
                 }}
               >
                 Bring it back.
               </h2>
-              <p className="text-indigo-400 font-mono text-sm">
+              <p className="text-[var(--muted)] font-mono text-sm px-2">
                 Name a dead npm package. Get a forensic autopsy and a working fork.
               </p>
             </div>
-            <div className="max-w-xl mx-auto">
-              <NeonForm />
-            </div>
+            <div className="max-w-xl mx-auto"><NeonForm /></div>
           </section>
 
-          {/* Grid */}
           {jobs.length === 0 ? (
             <div className="text-center py-24">
-              <div
-                className="text-6xl mb-4"
-                style={{ filter: "drop-shadow(0 0 20px rgba(168,85,247,0.6))" }}
-              >
-                🏚️
-              </div>
-              <p className="text-indigo-400 font-mono text-sm">The crypt is empty.</p>
-              <p className="text-indigo-700 font-mono text-xs mt-1">Submit a package to begin.</p>
+              <div className="text-6xl mb-4" style={{ filter: "drop-shadow(0 0 20px var(--glow))" }}>🏚️</div>
+              <p className="text-[var(--muted)] font-mono text-sm">The crypt is empty.</p>
+              <p className="text-[var(--dim)] font-mono text-xs mt-1">Submit a package to begin.</p>
             </div>
           ) : (
             <>
               <div className="flex items-center justify-between mb-5">
-                <h2 className="text-indigo-400 font-mono text-xs uppercase tracking-widest">
+                <h2 className="text-[var(--muted)] font-mono text-xs uppercase tracking-widest">
                   — Crypt registry —
                 </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {jobs.map((job) => <CryptCard key={job.id} job={job} />)}
+                {jobs.map((job, i) => <CryptCard key={job.id} job={job} index={i} />)}
               </div>
             </>
           )}
