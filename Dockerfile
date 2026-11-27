@@ -17,7 +17,7 @@ RUN pnpm build
 
 # Production image
 FROM node:22-slim AS runner
-RUN npm install -g pnpm yarn tsx
+RUN npm install -g pnpm tsx
 
 WORKDIR /app
 
