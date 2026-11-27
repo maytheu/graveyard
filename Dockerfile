@@ -24,6 +24,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV DATABASE_URL=file:/data/graveyard.db
 ENV DATABASE_DIR=/data
+# Docker sets HOSTNAME to the container ID; Next standalone would bind only
+# that address, so keep it on all interfaces for the port mapping and healthcheck.
+ENV HOSTNAME=0.0.0.0
 
 RUN mkdir -p /data /app/work
 
