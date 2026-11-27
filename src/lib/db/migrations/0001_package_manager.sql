@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `package_manager` text DEFAULT 'npm' NOT NULL;

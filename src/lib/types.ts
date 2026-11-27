@@ -13,6 +13,8 @@ export type JobStage =
 
 export type Verdict = "REVIVED" | "PARTIAL" | "BLOCKED";
 
+export type PackageManager = "npm" | "yarn" | "pnpm";
+
 export type CauseOfDeath =
   | "abandoned"
   | "deprecated"
@@ -169,6 +171,7 @@ export interface Job {
   id: string;
   pkg: string;
   version: string;
+  packageManager: PackageManager;
   status: JobStatus;
   stage: JobStage;
   verdict: Verdict | null;

@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import type { ApiSymbol } from "../types";
+import type { ApiSymbol, PackageManager } from "../types";
 import { installDevDependency, runNodeEntry } from "../sandbox/runner";
 import { generateTests, type GeneratedSuite } from "../verify/testgen";
 import type { ApplyResult } from "./execute";
@@ -44,6 +44,7 @@ export async function applyTestGen(
   stepId: string,
   symbols: ApiSymbol[],
   mainRel: string,
+  packageManager: PackageManager = "npm",
 ): Promise<TestGenResult> {
   const pkg = readPackageJson(packageDir);
   if (!pkg) {
@@ -71,7 +72,13 @@ export async function applyTestGen(
 
   let installOk = true;
   if (!fs.existsSync(path.join(packageDir, VITEST_ENTRY))) {
-    const install = await installDevDependency(jobId, stepId, packageDir, VITEST_SPEC);
+    const install = await installDevDependency(
+      jobId,
+      stepId,
+      packageDir,
+      packageManager,
+      VITEST_SPEC,
+    );
     installOk = install.ok;
   }
   if (!installOk) {

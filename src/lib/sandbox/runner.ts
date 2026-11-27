@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
 import { SandboxError } from "../types";
+import type { PackageManager } from "../types";
 import { redactSecrets } from "./redact";
 import { buildPolicy } from "./policy";
 import { saveRun } from "../db/repository";
@@ -132,23 +133,119 @@ function npmInvocation(args: string[]): { command: string; args: string[] } {
   return { command: npmCmd, args };
 }
 
+export interface Invocation {
+  command: string;
+  args: string[];
+}
+
 /**
- * Run npm install with scripts and audit disabled.
+ * Command used to install the fork's dependencies. Scripts are disabled for
+ * every manager; yarn/pnpm flags keep the run non-interactive and let the
+ * lockfile update after a dependency bump.
  */
-export async function installDeps(jobId: string, stepId: string, cwd: string): Promise<RunResult> {
-  const npm = npmInvocation(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"]);
-  return runInSandbox(jobId, stepId, 0, npm.command, npm.args, {
+export function installInvocation(packageManager: PackageManager): Invocation {
+  switch (packageManager) {
+    case "yarn":
+      return managerInvocation("yarn", [
+        "install",
+        "--ignore-scripts",
+        "--non-interactive",
+        "--no-progress",
+      ]);
+    case "pnpm":
+      return managerInvocation("pnpm", [
+        "install",
+        "--ignore-workspace",
+        "--ignore-scripts",
+        "--no-frozen-lockfile",
+      ]);
+    default:
+      return npmInvocation([
+        "install",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--legacy-peer-deps",
+      ]);
+  }
+}
+
+/** Command used to run the fork's own `test` script. */
+export function testInvocation(packageManager: PackageManager): Invocation {
+  switch (packageManager) {
+    case "yarn":
+      return managerInvocation("yarn", ["run", "test"]);
+    case "pnpm":
+      return managerInvocation("pnpm", ["run", "test"]);
+    default:
+      return npmInvocation(["test"]);
+  }
+}
+
+/** Command used to bring our Vitest runner into a fork. */
+export function devDependencyInvocation(
+  packageManager: PackageManager,
+  spec: string,
+): Invocation {
+  switch (packageManager) {
+    case "yarn":
+      return managerInvocation("yarn", ["add", "--dev", "--ignore-scripts", spec]);
+    case "pnpm":
+      // `add` cannot ignore a parent workspace; `install <spec>` can.
+      return managerInvocation("pnpm", [
+        "install",
+        "--ignore-workspace",
+        "--save-dev",
+        "--ignore-scripts",
+        spec,
+      ]);
+    default:
+      return npmInvocation([
+        "install",
+        "--save-dev",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--legacy-peer-deps",
+        spec,
+      ]);
+  }
+}
+
+function managerInvocation(manager: "yarn" | "pnpm", args: string[]): Invocation {
+  return {
+    command: process.platform === "win32" ? `${manager}.cmd` : manager,
+    args,
+  };
+}
+
+/**
+ * Run the package manager's install with scripts and audit disabled.
+ */
+export async function installDeps(
+  jobId: string,
+  stepId: string,
+  cwd: string,
+  packageManager: PackageManager = "npm",
+): Promise<RunResult> {
+  const inv = installInvocation(packageManager);
+  return runInSandbox(jobId, stepId, 0, inv.command, inv.args, {
     cwd,
     timeoutMs: 300_000,
   });
 }
 
 /**
- * Run the package's own test suite via its npm test script.
+ * Run the package's own test suite via its `test` script.
  */
-export async function runTests(jobId: string, stepId: string, cwd: string): Promise<RunResult> {
-  const npm = npmInvocation(["test"]);
-  return runInSandbox(jobId, stepId, 1, npm.command, npm.args, {
+export async function runTests(
+  jobId: string,
+  stepId: string,
+  cwd: string,
+  packageManager: PackageManager = "npm",
+): Promise<RunResult> {
+  const inv = testInvocation(packageManager);
+  return runInSandbox(jobId, stepId, 1, inv.command, inv.args, {
     cwd,
     timeoutMs: 180_000,
   });
@@ -161,18 +258,11 @@ export async function installDevDependency(
   jobId: string,
   stepId: string,
   cwd: string,
+  packageManager: PackageManager,
   spec: string,
 ): Promise<RunResult> {
-  const npm = npmInvocation([
-    "install",
-    "--save-dev",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-    "--legacy-peer-deps",
-    spec,
-  ]);
-  return runInSandbox(jobId, stepId, 0, npm.command, npm.args, { cwd, timeoutMs: 300_000 });
+  const inv = devDependencyInvocation(packageManager, spec);
+  return runInSandbox(jobId, stepId, 0, inv.command, inv.args, { cwd, timeoutMs: 300_000 });
 }
 
 /**

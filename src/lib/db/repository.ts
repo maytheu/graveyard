@@ -1,18 +1,23 @@
 import { eq, desc, and, isNull, lt, gte, sql } from "drizzle-orm";
 import { db } from "./client";
 import { jobs, snapshots, autopsies, plans, runs, artifacts, events } from "./schema";
-import type { Job, JobStatus, JobStage, Verdict } from "../types";
+import type { Job, JobStatus, JobStage, Verdict, PackageManager } from "../types";
 import { randomUUID } from "crypto";
 
 // ── Jobs ──────────────────────────────────────────────────────────────────────
 
-export async function createJob(pkg: string, version: string): Promise<Job> {
+export async function createJob(
+  pkg: string,
+  version: string,
+  packageManager: PackageManager = "npm",
+): Promise<Job> {
   const id = randomUUID();
   const now = Math.floor(Date.now() / 1000);
   await db.insert(jobs).values({
     id,
     pkg,
     version,
+    packageManager,
     status: "queued",
     stage: "queued",
     createdAt: now,
@@ -33,11 +38,18 @@ export async function getJob(id: string): Promise<Job | null> {
 export async function findJobByPackageVersion(
   pkg: string,
   version: string,
+  packageManager: PackageManager = "npm",
 ): Promise<Job | null> {
   const rows = await db
     .select()
     .from(jobs)
-    .where(and(eq(jobs.pkg, pkg), eq(jobs.version, version)));
+    .where(
+      and(
+        eq(jobs.pkg, pkg),
+        eq(jobs.version, version),
+        eq(jobs.packageManager, packageManager),
+      ),
+    );
   return rows[0] ? rowToJob(rows[0]) : null;
 }
 
@@ -126,6 +138,7 @@ function rowToJob(row: typeof jobs.$inferSelect): Job {
     id: row.id,
     pkg: row.pkg,
     version: row.version,
+    packageManager: (row.packageManager as PackageManager | null) ?? "npm",
     status: row.status as Job["status"],
     stage: (row.stage ?? "queued") as Job["stage"],
     verdict: (row.verdict as Verdict | null) ?? null,

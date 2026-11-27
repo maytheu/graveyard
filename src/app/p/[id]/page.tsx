@@ -69,7 +69,9 @@ export default async function DetailPage({
               <h1 className="text-2xl font-bold font-mono text-zinc-100">
                 {job.pkg}
               </h1>
-              <p className="text-zinc-500 font-mono text-sm">@{job.version}</p>
+              <p className="text-zinc-500 font-mono text-sm">
+                @{job.version} · {job.packageManager}
+              </p>
               {autopsy && (
                 <p className="text-zinc-600 text-xs mt-1 font-mono">
                   {/* Show publish date from registry JSON */}

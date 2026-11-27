@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import semver from "semver";
-import type { PlanStep } from "../types";
+import type { PackageManager, PlanStep } from "../types";
 import { installDeps, runTests } from "../sandbox/runner";
 
 const DEP_SECTIONS = [
@@ -11,7 +11,7 @@ const DEP_SECTIONS = [
   "peerDependencies",
 ] as const;
 
-const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json"];
+const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"];
 
 export interface ApplyResult {
   changedFiles: string[];
@@ -27,6 +27,8 @@ export interface ApplyOptions {
    * generated suite carries verification instead.
    */
   verifyWithTests?: boolean;
+  /** Manager used for install/test inside the fork; npm is the default. */
+  packageManager?: PackageManager;
 }
 
 type PackageJson = {
@@ -73,7 +75,7 @@ export async function applyStep(
   }
 
   if (step.type === "dep-upgrade" || step.type === "vuln-fix") {
-    return applyDependencyBump(jobId, packageDir, step, options.verifyWithTests !== false);
+    return applyDependencyBump(jobId, packageDir, step, options);
   }
 
   return { changedFiles: [], testRan: false, testPassed: null, note: "not executable" };
@@ -102,8 +104,10 @@ async function applyDependencyBump(
   jobId: string,
   packageDir: string,
   step: PlanStep,
-  verifyWithTests: boolean,
+  options: ApplyOptions,
 ): Promise<ApplyResult> {
+  const packageManager = options.packageManager ?? "npm";
+  const verifyWithTests = options.verifyWithTests !== false;
   const { targetPackage, targetVersion } = step;
   if (!targetPackage || !targetVersion || !semver.valid(targetVersion)) {
     return { changedFiles: [], testRan: false, testPassed: null, note: "no fixed version published" };
@@ -145,10 +149,10 @@ async function applyDependencyBump(
   deps[targetPackage] = `^${targetVersion}`;
   fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
 
-  const install = await installDeps(jobId, step.id, packageDir);
+  const install = await installDeps(jobId, step.id, packageDir, packageManager);
   if (!install.ok) {
     restoreFiles(packageDir, backups);
-    await installDeps(jobId, `${step.id}-rollback`, packageDir).catch(() => undefined);
+    await installDeps(jobId, `${step.id}-rollback`, packageDir, packageManager).catch(() => undefined);
     return {
       changedFiles: [],
       testRan: true,
@@ -170,10 +174,10 @@ async function applyDependencyBump(
     };
   }
 
-  const test = await runTests(jobId, step.id, packageDir);
+  const test = await runTests(jobId, step.id, packageDir, packageManager);
   if (!test.ok) {
     restoreFiles(packageDir, backups);
-    await installDeps(jobId, `${step.id}-rollback`, packageDir).catch(() => undefined);
+    await installDeps(jobId, `${step.id}-rollback`, packageDir, packageManager).catch(() => undefined);
     return {
       changedFiles: [],
       testRan: true,

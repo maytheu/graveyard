@@ -16,6 +16,7 @@ const SubmitSchema = z.object({
     .max(214)
     .regex(/^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/, "Invalid package name"),
   version: z.string().optional(),
+  packageManager: z.enum(["npm", "yarn", "pnpm"]).optional().default("npm"),
   force: z.boolean().optional().default(false),
 });
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { name, version, force } = parsed.data;
+  const { name, version, packageManager, force } = parsed.data;
 
   // Rate limiting
   const maxJobsPerHour = parseInt(process.env.MAX_JOBS_PER_HOUR ?? "20", 10);
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     // Deduplication (R1.5)
     if (!force) {
-      const existing = await findJobByPackageVersion(name, resolvedVersion);
+      const existing = await findJobByPackageVersion(name, resolvedVersion, packageManager);
       if (existing && (existing.status === "done" || existing.status === "running")) {
         return NextResponse.json({ jobId: existing.id, existing: true });
       }
@@ -60,8 +61,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const job = await createJob(name, resolvedVersion);
-    return NextResponse.json({ jobId: job.id, version: resolvedVersion }, { status: 201 });
+    const job = await createJob(name, resolvedVersion, packageManager);
+    return NextResponse.json(
+      { jobId: job.id, version: resolvedVersion, packageManager },
+      { status: 201 },
+    );
   } catch (err) {
     if (err instanceof GraveyardError) {
       return NextResponse.json(

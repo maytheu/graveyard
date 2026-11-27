@@ -168,10 +168,15 @@ export async function runPipeline(job: Job): Promise<void> {
     const baselineDir = ensureBaseline(jobId, packageDir);
 
     // Baseline: install once and run the package's own suite, unmodified.
-    const baselineInstall = await installDeps(jobId, "baseline", packageDir);
+    const baselineInstall = await installDeps(
+      jobId,
+      "baseline",
+      packageDir,
+      job.packageManager,
+    );
     let baselineTestPassed: boolean | null = null;
     if (baselineInstall.ok && hasRunnableTestScript(packageDir)) {
-      const baselineTest = await runTests(jobId, "baseline", packageDir);
+      const baselineTest = await runTests(jobId, "baseline", packageDir, job.packageManager);
       baselineTestPassed = baselineTest.ok;
     }
     await emit("baseline", {
@@ -200,6 +205,7 @@ export async function runPipeline(job: Job): Promise<void> {
       await emit("step_start", { stepId: step.id, type: step.type });
       const result = await applyStep(jobId, packageDir, step, {
         verifyWithTests: baselineTestPassed === true,
+        packageManager: job.packageManager,
       });
 
       if (result.changedFiles.length > 0) {
@@ -225,6 +231,7 @@ export async function runPipeline(job: Job): Promise<void> {
         testGenStep.id,
         apiSymbols,
         resolveMainRelative(packageDir),
+        job.packageManager,
       );
       generatedCount = gen.suite.testCount;
       generatedPassed = gen.testPassed;
@@ -272,7 +279,7 @@ export async function runPipeline(job: Job): Promise<void> {
     let revisedTestPassed: boolean | null =
       baselineTestPassed === true ? null : (generatedPassed ?? baselineTestPassed);
     if (baselineTestPassed === true && anySourceChange && hasRunnableTestScript(packageDir)) {
-      const finalRun = await runTests(jobId, "final", packageDir);
+      const finalRun = await runTests(jobId, "final", packageDir, job.packageManager);
       revisedTestPassed = finalRun.ok;
     }
     if (generatedPassed === false) revisedTestPassed = false;

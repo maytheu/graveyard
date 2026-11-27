@@ -60,6 +60,13 @@ test.describe("cemetery", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
+  test("package manager defaults to npm and offers yarn and pnpm", async ({ page }) => {
+    await page.goto("/");
+    const select = page.getByLabel("Package manager");
+    await expect(select).toHaveValue("npm");
+    await expect(select.locator("option")).toHaveText(["npm", "yarn", "pnpm"]);
+  });
+
   test("re-submitting a finished package reuses its case", async ({ page, request }) => {
     const jobs = await getJobs(request);
     const existing = jobs.find((j) => j.pkg === "left-pad" && j.status === "done");

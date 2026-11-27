@@ -17,10 +17,17 @@ describe("DB repository", () => {
     expect(job.id).toBeTruthy();
     expect(job.pkg).toBe("left-pad");
     expect(job.version).toBe("1.3.0");
+    expect(job.packageManager).toBe("npm");
     expect(job.status).toBe("queued");
 
     const fetched = await getJob(job.id);
     expect(fetched).not.toBeNull();
     expect(fetched?.id).toBe(job.id);
+  });
+
+  it("stores a non-default package manager", async () => {
+    const job = await createJob("isarray", "0.0.1", "yarn");
+    expect(job.packageManager).toBe("yarn");
+    expect((await getJob(job.id))?.packageManager).toBe("yarn");
   });
 });

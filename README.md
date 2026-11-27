@@ -15,7 +15,7 @@ You've inherited a critical dependency that hasn't shipped since 2016. No mainta
 1. Submit a package name. Graveyard fetches the metadata and tarball (no lifecycle scripts ever execute).
 2. **Autopsy** — static analysis produces a Decay Score (0–100), cause of death, and dependency inventory.
 3. **Plan** — deterministic rules emit ordered, evidence-backed steps (dep upgrades, metadata fixes, test generation). The LLM enriches rationale text; if it's unavailable, the plan is unchanged.
-4. **Revive** — safe, low-risk steps are applied inside a sandbox that cannot write outside the job workspace.
+4. **Revive** — safe, low-risk steps are applied inside a sandbox that cannot write outside the job workspace, using the package manager you picked (npm by default, or yarn/pnpm).
 5. **Verify** — API surface is compared before and after; the original test suite runs; a verdict is issued: `REVIVED | PARTIAL | BLOCKED`.
 6. **Report** — a forensic changelog where every entry cites its evidence, plus downloadable artifacts.
 

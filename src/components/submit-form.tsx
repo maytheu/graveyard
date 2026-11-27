@@ -7,6 +7,7 @@ export function SubmitForm() {
   const router = useRouter();
   const [packageName, setPackageName] = useState("");
   const [version, setVersion] = useState("");
+  const [packageManager, setPackageManager] = useState<"npm" | "yarn" | "pnpm">("npm");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,6 +25,7 @@ export function SubmitForm() {
         body: JSON.stringify({
           name: packageName.trim(),
           version: version.trim() || undefined,
+          packageManager,
         }),
       });
 
@@ -79,6 +81,23 @@ export function SubmitForm() {
           disabled={loading}
           autoComplete="off"
         />
+      </div>
+      <div>
+        <label htmlFor="package-manager" className="sr-only">
+          Package manager
+        </label>
+        <select
+          id="package-manager"
+          value={packageManager}
+          onChange={(e) => setPackageManager(e.target.value as "npm" | "yarn" | "pnpm")}
+          className="w-full sm:w-28 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-zinc-100 font-mono text-sm focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400"
+          aria-label="Package manager"
+          disabled={loading}
+        >
+          <option value="npm">npm</option>
+          <option value="yarn">yarn</option>
+          <option value="pnpm">pnpm</option>
+        </select>
       </div>
       <button
         type="submit"

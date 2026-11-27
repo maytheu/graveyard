@@ -10,6 +10,7 @@ export const jobs = sqliteTable("jobs", {
   id: text("id").primaryKey(),
   pkg: text("pkg").notNull(),
   version: text("version").notNull(),
+  packageManager: text("package_manager").notNull().default("npm"),
   status: text("status").notNull().default("queued"),
   stage: text("stage").notNull().default("queued"),
   verdict: text("verdict"),

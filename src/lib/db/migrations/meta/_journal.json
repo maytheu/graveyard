@@ -8,6 +8,13 @@
       "when": 1795641551071,
       "tag": "0000_cultured_sue_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795790879074,
+      "tag": "0001_package_manager",
+      "breakpoints": true
     }
   ]
 }
