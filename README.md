@@ -2,6 +2,8 @@
 
 > Resurrect abandoned npm packages.
 
+**Live:** https://graveyard.fly.dev — four cases already seeded.
+
 **Graveyard** diagnoses why an npm package died, proposes an ordered repair plan, performs the safe fixes inside a sandbox, proves the result with tests, and hands back a fork with a forensic changelog.
 
 ## Problem
@@ -72,6 +74,9 @@ docker run -d --name graveyard -p 3000:3000 \
 ```
 
 One container runs both processes (`node server.js` and `tsx src/worker.ts`), with the SQLite file on `/data` and per-job artifacts on `/app/work` so both survive container recreation. Set `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`OPENAI_MODEL` to enable LLM-written rationales; everything else works without a key.
+
+The Fly.io deploy uses the same image via `fly deploy`: one machine, one 3 GB
+volume at `/data` holding both SQLite and the job workspaces (`WORK_DIR=/data/work`).
 
 ## Architecture
 
