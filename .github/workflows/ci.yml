@@ -35,3 +35,78 @@ jobs:
         env:
           DATABASE_URL: "file::memory:?cache=shared"
           LLM_PROVIDER: none
+
+  e2e:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: "file:${{ github.workspace }}/data/graveyard.db"
+      LLM_PROVIDER: none
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_BASE_URL: "http://127.0.0.1:3000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      # Runs the real pipeline on the four curated packages, so the database
+      # has genuine verdicts and artifacts for the browser suite.
+      - name: Seed demo corpus
+        run: pnpm seed
+
+      # Same entrypoint as the production image: next start is not supported
+      # with output: "standalone".
+      - name: Assemble standalone server
+        run: |
+          cp -r .next/static .next/standalone/.next/static
+          cp -r public .next/standalone/public
+
+      - name: Start web server
+        env:
+          HOSTNAME: "0.0.0.0"
+          PORT: "3000"
+        run: |
+          node .next/standalone/server.js > /tmp/graveyard-web.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server did not become healthy"
+          cat /tmp/graveyard-web.log
+          exit 1
+
+      - name: E2E
+        run: pnpm e2e
+
+      - name: Server logs
+        if: failure()
+        run: cat /tmp/graveyard-web.log || true
+
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
