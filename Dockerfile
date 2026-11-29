@@ -32,7 +32,6 @@ RUN mkdir -p /data /app/work
 
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public
 COPY --from=builder /app/src/lib/db/migrations ./src/lib/db/migrations
 COPY --from=builder /app/src ./src
 COPY --from=builder /app/scripts ./scripts

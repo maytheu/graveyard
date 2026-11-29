@@ -72,7 +72,6 @@ jobs:
       - name: Assemble standalone server
         run: |
           cp -r .next/static .next/standalone/.next/static
-          cp -r public .next/standalone/public
 
       - name: Start web server
         env:
