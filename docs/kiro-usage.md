@@ -68,7 +68,7 @@ Work proceeded task by task with one commit per phase-sized slice. When a review
 of the pipeline found steps that reported success without touching files, the
 fix landed as its own commit with new properties: 4 review findings plus P5, P6
 and P8 in [ba098e5](https://github.com/maytheu/graveyard/commit/ba098e5) (36
-tests at that point, 49 today). When a surface turned out to be dead, it was
+tests at that point, 76 today). When a surface turned out to be dead, it was
 removed in [5d0f0fc](https://github.com/maytheu/graveyard/commit/5d0f0fc)
 rather than left in the tree.
 
@@ -97,7 +97,7 @@ than standing up an MCP server, and it keeps the test suite network-free.
 ## Property-based testing (fast-check)
 
 Nine properties in [`tests/property/`](../tests/property/), plus unit tests —
-**49 tests in 11 files**, all run by `pnpm test` and by the `ci` job in
+**76 tests in 14 files**, all run by `pnpm test` and by the `ci` job in
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
 
 | Property | File | Asserts |
